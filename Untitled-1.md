@@ -78,6 +78,7 @@
                 ├── deviceStreaming.xml
             ├── .gitignore
             ├── .name
+            ├── android.iml
             ├── AndroidProjectSystem.xml
             ├── assetWizardSettings.xml
             ├── compiler.xml
@@ -1025,6 +1026,9 @@
             ├── build.gradle
             ├── debug.keystore
             ├── proguard-rules.pro
+        └── 📁build
+            └── 📁kotlin
+                └── 📁sessions
         └── 📁gradle
             └── 📁wrapper
                 ├── gradle-wrapper.jar
@@ -1062,8 +1066,11 @@
     └── 📁src
         └── 📁components
             └── 📁common
+                ├── AmbientGlow.tsx
+                ├── ArtworkImage.tsx
                 ├── EmptyState.tsx
                 ├── GlassCard.tsx
+                ├── MountReveal.tsx
                 ├── ScaleButton.tsx
                 ├── SearchBar.tsx
             └── 📁intro
@@ -1077,6 +1084,7 @@
                 ├── AudioVisualizer.tsx
                 ├── CustomScrubber.tsx
                 ├── MiniPlayer.tsx
+                ├── NowPlayingBeacon.tsx
                 ├── PlayerControls.tsx
                 ├── PlayerScreen.tsx
                 ├── TactileArtwork.tsx
@@ -1114,6 +1122,7 @@
             ├── byteParsers.ts
             ├── debounce.ts
             ├── formatTime.ts
+            ├── getArtworkUri.ts
     ├── .eslintrc.js
     ├── .gitignore
     ├── .prettierrc.js
@@ -1122,6 +1131,8 @@
     ├── App.tsx
     ├── babel.config.js
     ├── basic steps to get release apk.md
+    ├── cooking the prompts 1.md
+    ├── entire convo with brain 2.md
     ├── for app 1.gif
     ├── Gemfile
     ├── index.js
@@ -1132,6 +1143,7 @@
     ├── package.json
     ├── README.md
     ├── service.js
+    ├── simple guide to release apk.txt
     ├── tsconfig.json
     ├── Untitled-1.md
     └── vp_logo.png

@@ -1,47 +1,66 @@
 import React, { memo, useEffect, useRef } from 'react';
-import { Animated, Dimensions, Easing, Image, PanResponder, StyleSheet, View } from 'react-native';
+import { Animated, Dimensions, Easing, PanResponder, StyleSheet, View } from 'react-native';
 import LinearGradient from 'react-native-linear-gradient';
-import { Music } from 'lucide-react-native';
+import { ArtworkImage } from '../common/ArtworkImage';
 
 type TactileArtworkProps = {
   artUri?: string | null;
   accentColor: string;
+  onSwipeLeft?: () => void;
+  onSwipeRight?: () => void;
 };
 
 const { width } = Dimensions.get('window');
 
-const TactileArtworkComponent = ({ artUri, accentColor }: TactileArtworkProps) => {
+const TactileArtworkComponent = ({
+  artUri,
+  accentColor,
+  onSwipeLeft,
+  onSwipeRight,
+}: TactileArtworkProps) => {
   const pan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
   const floatAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.loop(
       Animated.sequence([
-       Animated.timing(floatAnim, {
-  toValue: 1,
-  duration: 4200,
-  easing: Easing.inOut(Easing.sin),
-  useNativeDriver: true,
-}),
-Animated.timing(floatAnim, {
-  toValue: 0,
-  duration: 4200,
-  easing: Easing.inOut(Easing.sin),
-  useNativeDriver: true,
-}),
+        Animated.timing(floatAnim, {
+          toValue: 1,
+          duration: 4000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 4000,
+          easing: Easing.inOut(Easing.sin),
+          useNativeDriver: true,
+        }),
       ])
     ).start();
   }, [floatAnim]);
 
-  const tiltResponder = useRef(
+  const swipeResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 10 || Math.abs(gesture.dy) > 10,
       onPanResponderMove: Animated.event([null, { dx: pan.x, dy: pan.y }], { useNativeDriver: false }),
-      onPanResponderRelease: () => {
+      onPanResponderRelease: (_, gesture) => {
+        const { dx, vx } = gesture;
+
+        // Swiped Left (dx < -50 or fast flick) -> Next Track
+        if (dx < -50 || (dx < -25 && vx < -0.4)) {
+          if (onSwipeLeft) onSwipeLeft();
+        }
+        // Swiped Right (dx > 50 or fast flick) -> Previous Track
+        else if (dx > 50 || (dx > 25 && vx > 0.4)) {
+          if (onSwipeRight) onSwipeRight();
+        }
+
         Animated.spring(pan, {
           toValue: { x: 0, y: 0 },
-          friction: 5,
-          tension: 40,
+          friction: 6,
+          tension: 45,
           useNativeDriver: false,
         }).start();
       },
@@ -50,30 +69,25 @@ Animated.timing(floatAnim, {
 
   const rotateX = pan.y.interpolate({
     inputRange: [-150, 150],
-    outputRange: ['12deg', '-12deg'],
+    outputRange: ['10deg', '-10deg'],
     extrapolate: 'clamp',
   });
   const rotateY = pan.x.interpolate({
     inputRange: [-150, 150],
-    outputRange: ['-12deg', '12deg'],
+    outputRange: ['-10deg', '10deg'],
     extrapolate: 'clamp',
   });
-  const glareTranslateX = pan.x.interpolate({
-    inputRange: [-150, 150],
-    outputRange: [-200, 200],
+  const translateX = pan.x.interpolate({
+    inputRange: [-200, 200],
+    outputRange: [-60, 60],
     extrapolate: 'clamp',
   });
-  const glareOpacity = pan.x.interpolate({
-    inputRange: [-150, 0, 150],
-    outputRange: [0.5, 0, 0.5],
-    extrapolate: 'clamp',
-  });
-  const translateY = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -12] });
-  const shadowOpacity = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 0.7] });
-  const artSize = width * 0.78;
+  const translateYFloat = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] });
+  const shadowOpacity = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 0.65] });
+  const artSize = width * 0.82;
 
   return (
-    <Animated.View style={[styles.artworkWrap, { transform: [{ translateY }] }]}>
+    <Animated.View style={[styles.artworkWrap, { transform: [{ translateY: translateYFloat }] }]}>
       <Animated.View
         style={[
           styles.artworkShadow,
@@ -82,7 +96,7 @@ Animated.timing(floatAnim, {
             height: artSize,
             backgroundColor: accentColor,
             opacity: shadowOpacity,
-            transform: [{ scale: 1.08 }],
+            transform: [{ scale: 1.06 }],
           },
         ]}
         pointerEvents="none"
@@ -94,40 +108,23 @@ Animated.timing(floatAnim, {
           height: artSize,
           justifyContent: 'center',
           alignItems: 'center',
-          transform: [{ perspective: 900 }, { rotateX }, { rotateY }],
+          transform: [
+            { perspective: 900 },
+            { translateX },
+            { rotateX },
+            { rotateY },
+          ],
         }}
-        {...tiltResponder.panHandlers}
+        {...swipeResponder.panHandlers}
       >
-        {artUri ? (
-          <Image source={{ uri: artUri }} style={[styles.artworkImg, { width: artSize, height: artSize }]} resizeMode="contain" />
-        ) : (
-          <LinearGradient colors={[accentColor, `${accentColor}cc`]} style={[styles.artworkImg, { width: artSize, height: artSize }]}>
-            <Music color="rgba(255,255,255,0.8)" size={80} />
-          </LinearGradient>
-        )}
-
-        <Animated.View
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            borderRadius: 24,
-            overflow: 'hidden',
-            opacity: glareOpacity,
-            pointerEvents: 'none',
-          }}
-        >
-          <Animated.View style={{ flex: 1, transform: [{ translateX: glareTranslateX }] }}>
-            <LinearGradient
-              colors={['rgba(255,255,255,0)', 'rgba(255,255,255,0.35)', 'rgba(255,255,255,0)']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={{ flex: 1, width: '150%' }}
-            />
-          </Animated.View>
-        </Animated.View>
+        <ArtworkImage
+          uri={artUri}
+          accentColor={accentColor}
+          size={artSize}
+          borderRadius={24}
+          resizeMode="cover"
+          style={styles.artworkImg}
+        />
       </Animated.View>
     </Animated.View>
   );
@@ -153,4 +150,4 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     opacity: 0.5,
   },
-});
+});

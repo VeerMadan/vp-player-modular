@@ -1,46 +1,119 @@
-import React, { memo } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { memo, useEffect, useRef, useState } from 'react';
+import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View, Animated, Dimensions } from 'react-native';
 import { BlurView } from '@react-native-community/blur';
-import { Trash2 } from 'lucide-react-native';
+import { Trash2, ListMusic, Play, Info, PlusCircle, FolderPlus, Image as ImageIcon } from 'lucide-react-native';
+
+const { width, height } = Dimensions.get('window');
+const MENU_WIDTH = 230;
 
 type ContextMenuProps = {
   menu: any;
   onClose: () => void;
-  onAction: (action: 'remove_track' | 'delete_playlist') => void;
+  onAction: (action: string) => void;
 };
 
 const ContextMenuComponent = ({ menu, onClose, onAction }: ContextMenuProps) => {
-  if (!menu) return null;
+  const scaleAnim = useRef(new Animated.Value(0.3)).current;
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const [isVisible, setIsVisible] = useState(false);
 
-  const top = menu.y > 700 ? 700 : menu.y;
-  const left = menu.x > 210 ? menu.x - 150 : 20;
+  useEffect(() => {
+    if (menu) {
+      setIsVisible(true);
+      Animated.parallel([
+        Animated.spring(scaleAnim, { toValue: 1, friction: 7, tension: 85, useNativeDriver: true }),
+        Animated.timing(fadeAnim, { toValue: 1, duration: 160, useNativeDriver: true }),
+      ]).start();
+    }
+  }, [menu, scaleAnim, fadeAnim]);
+
+  const handleClose = (action?: string) => {
+    Animated.parallel([
+      Animated.timing(scaleAnim, { toValue: 0.85, duration: 120, useNativeDriver: true }),
+      Animated.timing(fadeAnim, { toValue: 0, duration: 120, useNativeDriver: true }),
+    ]).start(() => {
+      setIsVisible(false);
+      if (action) onAction(action);
+      else onClose();
+    });
+  };
+
+  if (!menu && !isVisible) return null;
+
+  const safeMenu = menu || { x: width / 2, y: height / 2, title: '', type: 'track' };
+  
+  // Keep menu neatly on-screen
+  const menuHeight = safeMenu.type === 'track' ? 270 : 160;
+  const top = Math.max(50, Math.min(safeMenu.y - 20, height - menuHeight - 40));
+  const left = Math.max(16, Math.min(safeMenu.x - (MENU_WIDTH / 2), width - MENU_WIDTH - 16));
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onClose}>
-        <View style={[styles.contextMenu, { top, left }]}>
-          <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={30} />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(15,15,22,0.85)' }]} />
+    <Modal visible={isVisible} transparent animationType="none" onRequestClose={() => handleClose()}>
+      <Pressable style={styles.backdrop} onPress={() => handleClose()}>
+        <Animated.View
+          style={[
+            styles.contextMenu,
+            {
+              top,
+              left,
+              opacity: fadeAnim,
+              transform: [{ scale: scaleAnim }],
+            },
+          ]}
+        >
+          <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={45} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(16,16,24,0.82)' }]} />
 
           <Text style={styles.contextTitle} numberOfLines={1}>
-            {menu.title}
+            {safeMenu.title}
           </Text>
           <View style={styles.contextDivider} />
 
-          {menu.type === 'track' && (
-            <TouchableOpacity style={styles.contextAction} onPress={() => onAction('remove_track')}>
-              <Trash2 color="#fa243c" size={18} />
-              <Text style={[styles.contextActionText, { color: '#fa243c' }]}>Remove Track</Text>
-            </TouchableOpacity>
-          )}
+          {safeMenu.type === 'track' ? (
+            <>
+              <TouchableOpacity style={styles.contextAction} onPress={() => handleClose('play_now')} activeOpacity={0.7}>
+                <Play color="#fff" size={17} fill="#fff" />
+                <Text style={styles.contextActionText}>Play Now</Text>
+              </TouchableOpacity>
 
-          {menu.type === 'playlist' && (
-            <TouchableOpacity style={styles.contextAction} onPress={() => onAction('delete_playlist')}>
-              <Trash2 color="#fa243c" size={18} />
-              <Text style={[styles.contextActionText, { color: '#fa243c' }]}>Delete Playlist</Text>
-            </TouchableOpacity>
+              <TouchableOpacity style={styles.contextAction} onPress={() => handleClose('play_next')} activeOpacity={0.7}>
+                <ListMusic color="#fff" size={18} />
+                <Text style={styles.contextActionText}>Play Next</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.contextAction} onPress={() => handleClose('add_to_queue')} activeOpacity={0.7}>
+                <PlusCircle color="#fff" size={18} />
+                <Text style={styles.contextActionText}>Add to Queue</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.contextAction} onPress={() => handleClose('song_info')} activeOpacity={0.7}>
+                <Info color="#fff" size={18} />
+                <Text style={styles.contextActionText}>Song Details</Text>
+              </TouchableOpacity>
+
+              <View style={styles.contextDivider} />
+
+              <TouchableOpacity style={styles.contextAction} onPress={() => handleClose('remove_track')} activeOpacity={0.7}>
+                <Trash2 color="#ff4757" size={18} />
+                <Text style={[styles.contextActionText, { color: '#ff4757' }]}>Remove</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <TouchableOpacity style={styles.contextAction} onPress={() => handleClose('change_cover')} activeOpacity={0.7}>
+                <ImageIcon color="#fff" size={18} />
+                <Text style={styles.contextActionText}>Change Cover</Text>
+              </TouchableOpacity>
+
+              <View style={styles.contextDivider} />
+
+              <TouchableOpacity style={styles.contextAction} onPress={() => handleClose('delete_playlist')} activeOpacity={0.7}>
+                <Trash2 color="#ff4757" size={18} />
+                <Text style={[styles.contextActionText, { color: '#ff4757' }]}>Delete Playlist</Text>
+              </TouchableOpacity>
+            </>
           )}
-        </View>
+        </Animated.View>
       </Pressable>
     </Modal>
   );
@@ -49,41 +122,47 @@ const ContextMenuComponent = ({ menu, onClose, onAction }: ContextMenuProps) => 
 export const ContextMenu = memo(ContextMenuComponent);
 
 const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
   contextMenu: {
     position: 'absolute',
-    width: 190,
-    borderRadius: 18,
+    width: MENU_WIDTH,
+    borderRadius: 22,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    paddingVertical: 10,
+    borderColor: 'rgba(255,255,255,0.14)',
+    paddingVertical: 8,
     shadowColor: '#000',
-    shadowOpacity: 0.5,
-    shadowRadius: 12,
-    elevation: 10,
+    shadowOpacity: 0.6,
+    shadowRadius: 24,
+    elevation: 20,
   },
   contextTitle: {
-    color: 'rgba(255,255,255,0.4)',
-    fontSize: 11,
+    color: 'rgba(255,255,255,0.5)',
+    fontSize: 12,
     fontWeight: '700',
     paddingHorizontal: 16,
-    paddingBottom: 8,
+    paddingVertical: 8,
+    letterSpacing: 0.3,
   },
   contextDivider: {
-    height: 1,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     marginHorizontal: 12,
+    marginVertical: 3,
   },
   contextAction: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 10,
-    paddingBottom: 6,
-    gap: 10,
+    paddingVertical: 10,
+    gap: 12,
   },
   contextActionText: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '500',
+    color: '#fff',
   },
-});
+});

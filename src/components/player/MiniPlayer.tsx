@@ -1,11 +1,12 @@
 import React, { memo } from 'react';
 import { ActivityIndicator, Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { BlurView } from '@react-native-community/blur';
-import LinearGradient from 'react-native-linear-gradient';
-import { Music, Pause, Play } from 'lucide-react-native';
+//import LinearGradient from 'react-native-linear-gradient';
+import {  Pause, Play } from 'lucide-react-native';
 import { ScaleButton } from '../common/ScaleButton';
 import { MountReveal } from '../common/MountReveal';
 import { usePlayGlow } from '../../hooks/usePlayGlow';
+import { ArtworkImage } from '../common/ArtworkImage';
 
 type MiniPlayerProps = {
   globalTrack: any;
@@ -40,13 +41,13 @@ const MiniPlayerComponent = ({
 
         <View style={styles.miniPlayerContent}>
           <View style={styles.miniArtBox}>
-            {globalCachedArt ? (
-              <Image source={{ uri: globalCachedArt }} style={styles.miniArtImg} resizeMode="contain" />
-            ) : (
-              <LinearGradient colors={[accentColor, `${accentColor}bb`]} style={styles.miniArtImg}>
-                <Music color="rgba(255,255,255,0.7)" size={18} />
-              </LinearGradient>
-            )}
+            <ArtworkImage
+  uri={globalCachedArt}
+  accentColor={accentColor}
+  borderRadius={12}
+  resizeMode="cover"
+  style={styles.miniArtImg}
+/>
             {isPlaying && <View style={[styles.miniPlayingDot, { backgroundColor: accentColor }]} />}
           </View>
 
