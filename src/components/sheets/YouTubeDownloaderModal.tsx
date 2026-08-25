@@ -1,24 +1,32 @@
-import React, { memo, useState, useCallback } from 'react';
+import React, { memo, useState, useCallback, useRef } from 'react';
 import {
-  Modal, Pressable, StyleSheet, Text, TouchableOpacity, View, TextInput,
-  ActivityIndicator, Image, ScrollView, Clipboard
+  Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, Image, ScrollView, Clipboard, Platform
 } from 'react-native';
 import { BlurView } from '@react-native-community/blur';
-import { Download, X, PlaySquare, Music, Check, Sparkles, AlertCircle, ArrowRight } from 'lucide-react-native';
+import { Download, X, PlaySquare, Music, Check, Sparkles, AlertCircle, Terminal, RefreshCw } from 'lucide-react-native';
 import { ScaleButton } from '../common/ScaleButton';
 import {
   fetchYouTubeInfo,
   downloadYouTubeAudio,
+  extractYouTubeVideoId,
+  generateYtDlpCommand,
   YouTubeVideoInfo,
   YouTubeAudioFormat,
-  AVAILABLE_AUDIO_FORMATS,
+  AUDIO_FORMAT_PRESETS,
 } from '../../services/media/youtubeDownloader';
 
 type YouTubeDownloaderModalProps = {
   visible: boolean;
   accentColor: string;
   onClose: () => void;
-  onDownloadComplete: (track: { url: string; title: string; artist: string; id: string; artwork?: string }) => void;
+  onDownloadComplete: (track: {
+    url: string;
+    title: string;
+    artist: string;
+    id: string;
+    artwork?: string;
+  }) => void;
 };
 
 const YouTubeDownloaderModalComponent = ({
@@ -28,47 +36,55 @@ const YouTubeDownloaderModalComponent = ({
   onDownloadComplete,
 }: YouTubeDownloaderModalProps) => {
   const [url, setUrl] = useState('');
-  const [isFetchingInfo, setIsFetchingInfo] = useState(false);
+  const [isLoadingInfo, setIsLoadingInfo] = useState(false);
   const [videoInfo, setVideoInfo] = useState<YouTubeVideoInfo | null>(null);
-  const [selectedFormat, setSelectedFormat] = useState<YouTubeAudioFormat>(AVAILABLE_AUDIO_FORMATS[0]);
+  const [selectedFormat, setSelectedFormat] = useState<YouTubeAudioFormat>(AUDIO_FORMAT_PRESETS[0]);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [downloadPercent, setDownloadPercent] = useState(0);
-  const [statusMessage, setStatusMessage] = useState('');
+  const [downloadProgress, setDownloadProgress] = useState(0);
+  const [downloadBytes, setDownloadBytes] = useState({ current: 0, total: 0 });
   const [errorMessage, setErrorMessage] = useState('');
+  const [terminalLogs, setTerminalLogs] = useState<string[]>([]);
+  const terminalScrollRef = useRef<ScrollView>(null);
 
-  const handlePaste = useCallback(async () => {
+  const appendLog = (line: string) => {
+    setTerminalLogs(prev => [...prev, line]);
+    setTimeout(() => terminalScrollRef.current?.scrollToEnd({ animated: true }), 50);
+  };
+
+  const handlePaste = async () => {
     try {
       const text = await Clipboard.getString();
       if (text) {
-        setUrl(text.trim());
+        setUrl(text);
         setErrorMessage('');
       }
     } catch {}
-  }, []);
+  };
 
   const handleFetchInfo = useCallback(async () => {
     if (!url.trim()) {
-      setErrorMessage('Please enter or paste a valid YouTube link');
+      setErrorMessage('Please enter a YouTube video URL or ID.');
       return;
     }
 
-    setIsFetchingInfo(true);
+    const videoId = extractYouTubeVideoId(url);
+    if (!videoId) {
+      setErrorMessage('Invalid YouTube URL. Please enter a valid video link.');
+      return;
+    }
+
+    setIsLoadingInfo(true);
     setErrorMessage('');
     setVideoInfo(null);
-    setStatusMessage('Analyzing audio streams & format tags...');
+    setTerminalLogs([]);
 
     try {
-      const info = await fetchYouTubeInfo(url.trim());
-      if (!info) {
-        setErrorMessage('Could not find YouTube video. Check URL.');
-      } else {
-        setVideoInfo(info);
-        setStatusMessage('');
-      }
-    } catch (e) {
-      setErrorMessage('Failed to fetch YouTube info. Please try again.');
+      const info = await fetchYouTubeInfo(videoId);
+      setVideoInfo(info);
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Failed to fetch video information. Check connection.');
     } finally {
-      setIsFetchingInfo(false);
+      setIsLoadingInfo(false);
     }
   }, [url]);
 
@@ -76,27 +92,30 @@ const YouTubeDownloaderModalComponent = ({
     if (!videoInfo) return;
 
     setIsDownloading(true);
-    setDownloadPercent(0);
-    setStatusMessage('Downloading highest quality audio stream...');
+    setDownloadProgress(0);
+    setDownloadBytes({ current: 0, total: 0 });
     setErrorMessage('');
+    setTerminalLogs([
+      `$ ${generateYtDlpCommand(url || videoInfo.videoId, selectedFormat)}`,
+      `[yt-dlp] Starting audio extraction worker...`,
+    ]);
 
     try {
       const result = await downloadYouTubeAudio(
         videoInfo,
         selectedFormat,
-        (percent) => {
-          setDownloadPercent(percent);
-          setStatusMessage(`Downloading audio (${percent}%)...`);
-        }
+        (percent, current, total) => {
+          setDownloadProgress(percent);
+          setDownloadBytes({ current, total });
+        },
+        (line) => appendLog(line)
       );
-
-      setStatusMessage('Download complete! Adding to VP Player Downloads...');
 
       onDownloadComplete({
         url: result.filePath,
-        id: result.filePath,
         title: videoInfo.title,
         artist: videoInfo.artist,
+        id: result.filePath,
         artwork: result.coverPath,
       });
 
@@ -105,14 +124,17 @@ const YouTubeDownloaderModalComponent = ({
         setVideoInfo(null);
         setUrl('');
         onClose();
-      }, 1000);
+      }, 1200);
     } catch (err: any) {
       setIsDownloading(false);
       setErrorMessage(err?.message || 'Download failed. Please check internet connection.');
+      appendLog(`[error] ${err?.message || 'Connection reset during extraction'}`);
     }
-  }, [videoInfo, selectedFormat, onDownloadComplete, onClose]);
+  }, [videoInfo, selectedFormat, url, onDownloadComplete, onClose]);
 
   if (!visible) return null;
+
+  const generatedCommand = videoInfo ? generateYtDlpCommand(url || videoInfo.videoId, selectedFormat) : '';
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
@@ -121,8 +143,9 @@ const YouTubeDownloaderModalComponent = ({
         
         <View style={styles.card}>
           <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={45} />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(12,12,18,0.88)' }]} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(12,12,18,0.92)' }]} />
 
+          {/* Header */}
           <View style={styles.header}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <View style={[styles.headerIconBox, { backgroundColor: `${accentColor}20` }]}>
@@ -160,27 +183,27 @@ const YouTubeDownloaderModalComponent = ({
             {!videoInfo && !isDownloading && (
               <ScaleButton onPress={handleFetchInfo}>
                 <View style={[styles.fetchBtn, { backgroundColor: accentColor }]}>
-                  {isFetchingInfo ? (
+                  {isLoadingInfo ? (
                     <ActivityIndicator color="#fff" size="small" />
                   ) : (
                     <>
                       <Sparkles color="#fff" size={18} />
-                      <Text style={styles.fetchBtnText}>Fetch Audio Formats & Info</Text>
+                      <Text style={styles.fetchBtnText}>Analyze YouTube Link</Text>
                     </>
                   )}
                 </View>
               </ScaleButton>
             )}
 
-            {/* Error Display */}
+            {/* Error Banner */}
             {errorMessage ? (
               <View style={styles.errorBox}>
-                <AlertCircle color="#ff4757" size={16} />
+                <AlertCircle color="#ff4757" size={18} />
                 <Text style={styles.errorText}>{errorMessage}</Text>
               </View>
             ) : null}
 
-            {/* Video Info Preview */}
+            {/* Preview Card */}
             {videoInfo && (
               <View style={styles.previewCard}>
                 <View style={styles.thumbBox}>
@@ -191,25 +214,36 @@ const YouTubeDownloaderModalComponent = ({
                   <Text style={styles.videoArtist} numberOfLines={1}>{videoInfo.artist}</Text>
                   <View style={styles.statusBadge}>
                     <Music color={accentColor} size={12} />
-                    <Text style={[styles.statusBadgeText, { color: accentColor }]}>Audio Stream Available</Text>
+                    <Text style={[styles.statusBadgeText, { color: accentColor }]}>Ready to Extract</Text>
                   </View>
                 </View>
+              </View>
+            )}
+
+            {/* yt-dlp Generated CLI Command Badge */}
+            {videoInfo && (
+              <View style={styles.cliCommandBox}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <Terminal color="#a3e635" size={13} />
+                  <Text style={styles.cliCommandLabel}>GENERATED YT-DLP COMMAND</Text>
+                </View>
+                <Text style={styles.cliCommandText} numberOfLines={2}>{generatedCommand}</Text>
               </View>
             )}
 
             {/* Format Selection Chips */}
             {videoInfo && !isDownloading && (
               <View style={styles.formatSection}>
-                <Text style={styles.sectionLabel}>SELECT AUDIO FORMAT & BITRATE</Text>
+                <Text style={styles.sectionLabel}>SELECT AUDIO QUALITY</Text>
                 <View style={styles.chipGrid}>
-                  {AVAILABLE_AUDIO_FORMATS.map((fmt) => {
-                    const isSelected = selectedFormat.formatId === fmt.formatId;
+                  {AUDIO_FORMAT_PRESETS.map((fmt) => {
+                    const isSelected = selectedFormat.id === fmt.id;
                     return (
                       <TouchableOpacity
-                        key={fmt.formatId}
+                        key={fmt.id}
                         style={[
                           styles.formatChip,
-                          isSelected && { backgroundColor: `${accentColor}25`, borderColor: accentColor },
+                          isSelected && { borderColor: accentColor, backgroundColor: `${accentColor}18` },
                         ]}
                         onPress={() => setSelectedFormat(fmt)}
                         activeOpacity={0.7}
@@ -231,22 +265,37 @@ const YouTubeDownloaderModalComponent = ({
                   <View style={[styles.downloadBtn, { backgroundColor: accentColor }]}>
                     <Download color="#fff" size={18} />
                     <Text style={styles.downloadBtnText} numberOfLines={1}>
-                      Download Audio (.{selectedFormat.ext.toUpperCase()})
+                      Run yt-dlp Audio Grabber (.{selectedFormat.ext.toUpperCase()})
                     </Text>
                   </View>
                 </ScaleButton>
               </View>
             )}
 
-            {/* Live Download Progress */}
+            {/* Live CLI Terminal Output & Progress Bar */}
             {isDownloading && (
               <View style={styles.progressContainer}>
                 <View style={styles.progressHeader}>
-                  <Text style={styles.progressStatusText}>{statusMessage}</Text>
-                  <Text style={[styles.progressPercentText, { color: accentColor }]}>{downloadPercent}%</Text>
+                  <Text style={styles.progressStatusText}>Extracting Audio ({selectedFormat.ext.toUpperCase()})...</Text>
+                  <Text style={[styles.progressPercentText, { color: accentColor }]}>{downloadProgress}%</Text>
                 </View>
+                
                 <View style={styles.progressBarBg}>
-                  <View style={[styles.progressBarFill, { width: `${downloadPercent}%`, backgroundColor: accentColor }]} />
+                  <View
+                    style={[
+                      styles.progressBarFill,
+                      { width: `${downloadProgress}%`, backgroundColor: accentColor },
+                    ]}
+                  />
+                </View>
+
+                {/* Live Console Logs Window */}
+                <View style={styles.terminalWindow}>
+                  <ScrollView ref={terminalScrollRef} style={styles.terminalScroll}>
+                    {terminalLogs.map((line, idx) => (
+                      <Text key={idx} style={styles.terminalLine}>{line}</Text>
+                    ))}
+                  </ScrollView>
                 </View>
               </View>
             )}
@@ -265,12 +314,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.65)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: 18,
   },
   card: {
     width: '100%',
     maxHeight: '85%',
-    borderRadius: 28,
+    borderRadius: 26,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
@@ -360,19 +409,20 @@ const styles = StyleSheet.create({
     color: '#ff4757',
     fontSize: 13,
     fontWeight: '500',
+    flex: 1,
   },
   previewCard: {
     flexDirection: 'row',
     backgroundColor: 'rgba(255,255,255,0.04)',
     borderRadius: 16,
     padding: 12,
-    marginBottom: 14,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.06)',
   },
   thumbBox: {
-    width: 80,
-    height: 80,
+    width: 76,
+    height: 76,
     borderRadius: 12,
     overflow: 'hidden',
     marginRight: 12,
@@ -388,14 +438,14 @@ const styles = StyleSheet.create({
   },
   videoTitle: {
     color: '#fff',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
     marginBottom: 3,
   },
   videoArtist: {
     color: 'rgba(255,255,255,0.5)',
-    fontSize: 13,
-    marginBottom: 6,
+    fontSize: 12,
+    marginBottom: 4,
   },
   statusBadge: {
     flexDirection: 'row',
@@ -405,6 +455,25 @@ const styles = StyleSheet.create({
   statusBadgeText: {
     fontSize: 11,
     fontWeight: '600',
+  },
+  cliCommandBox: {
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(163,230,53,0.2)',
+  },
+  cliCommandLabel: {
+    color: '#a3e635',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+  },
+  cliCommandText: {
+    color: 'rgba(255,255,255,0.7)',
+    fontFamily: Platform.OS === 'android' ? 'monospace' : 'Courier',
+    fontSize: 11,
   },
   formatSection: {
     marginBottom: 10,
@@ -441,7 +510,7 @@ const styles = StyleSheet.create({
   },
   downloadBtn: {
     flexDirection: 'row',
-    height: 52,
+    height: 50,
     borderRadius: 16,
     justifyContent: 'center',
     alignItems: 'center',
@@ -478,9 +547,27 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: 'rgba(255,255,255,0.1)',
     overflow: 'hidden',
+    marginBottom: 10,
   },
   progressBarFill: {
     height: '100%',
     borderRadius: 3,
+  },
+  terminalWindow: {
+    height: 90,
+    backgroundColor: '#050508',
+    borderRadius: 10,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  terminalScroll: {
+    flex: 1,
+  },
+  terminalLine: {
+    color: '#a3e635',
+    fontFamily: Platform.OS === 'android' ? 'monospace' : 'Courier',
+    fontSize: 10,
+    lineHeight: 14,
   },
 });

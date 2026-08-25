@@ -7,7 +7,8 @@ import { BlurView } from '@react-native-community/blur';
 import { ChevronDown, ExternalLink, Sparkles, User, Globe, Video, Camera } from 'lucide-react-native';
 import { ScaleButton } from '../common/ScaleButton';
 
-const { height } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
+const SHEET_HEIGHT = Math.min(520, height * 0.72);
 
 type CreditsSheetProps = {
   visible: boolean;
@@ -16,24 +17,42 @@ type CreditsSheetProps = {
 };
 
 const CreditsSheetComponent = ({ visible, accentColor, onClose }: CreditsSheetProps) => {
-  const sheetAnim = useRef(new Animated.Value(height)).current;
+  const panY = useRef(new Animated.Value(SHEET_HEIGHT)).current;
+  const backdropAnim = useRef(new Animated.Value(0)).current;
+
+  const dismissSheet = () => {
+    Animated.parallel([
+      Animated.timing(panY, {
+        toValue: SHEET_HEIGHT,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+      Animated.timing(backdropAnim, {
+        toValue: 0,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start(() => onClose());
+  };
 
   const panResponder = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 6,
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 5,
+      onMoveShouldSetPanResponderCapture: (_, gesture) => gesture.dy > 6,
       onPanResponderMove: (_, gesture) => {
         if (gesture.dy > 0) {
-          sheetAnim.setValue(gesture.dy);
+          panY.setValue(gesture.dy);
         }
       },
       onPanResponderRelease: (_, gesture) => {
-        if (gesture.dy > 120 || gesture.vy > 0.6) {
+        if (gesture.dy > 100 || gesture.vy > 0.5) {
           dismissSheet();
         } else {
-          Animated.spring(sheetAnim, {
+          Animated.spring(panY, {
             toValue: 0,
             friction: 8,
-            tension: 70,
+            tension: 80,
             useNativeDriver: true,
           }).start();
         }
@@ -43,26 +62,24 @@ const CreditsSheetComponent = ({ visible, accentColor, onClose }: CreditsSheetPr
 
   useEffect(() => {
     if (visible) {
-      Animated.spring(sheetAnim, {
-        toValue: 0,
-        friction: 8,
-        tension: 65,
-        useNativeDriver: true,
-      }).start();
+      Animated.parallel([
+        Animated.spring(panY, {
+          toValue: 0,
+          friction: 8,
+          tension: 75,
+          useNativeDriver: true,
+        }),
+        Animated.timing(backdropAnim, {
+          toValue: 1,
+          duration: 200,
+          useNativeDriver: true,
+        }),
+      ]).start();
     } else {
-      sheetAnim.setValue(height);
+      panY.setValue(SHEET_HEIGHT);
+      backdropAnim.setValue(0);
     }
-  }, [visible, sheetAnim]);
-
-  const dismissSheet = () => {
-    Animated.timing(sheetAnim, {
-      toValue: height,
-      duration: 220,
-      useNativeDriver: true,
-    }).start(() => onClose());
-  };
-
-  if (!visible) return null;
+  }, [visible, panY, backdropAnim]);
 
   const links = [
     { label: 'veermadan.dev', url: 'https://veermadan.dev', icon: Globe },
@@ -70,66 +87,90 @@ const CreditsSheetComponent = ({ visible, accentColor, onClose }: CreditsSheetPr
     { label: 'youtube/@veplexity', url: 'https://youtube.com/@veplexity', icon: Video },
   ];
 
+  if (!visible) return null;
+
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={dismissSheet}>
       <View style={styles.overlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={dismissSheet} />
+        {/* Backdrop */}
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdropAnim }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={dismissSheet}>
+            <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={25} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.6)' }]} />
+          </Pressable>
+        </Animated.View>
 
+        {/* Draggable Bottom Sheet */}
         <Animated.View
           style={[
-            styles.sheetContainer,
+            styles.sheet,
             {
-              transform: [{ translateY: sheetAnim }],
+              transform: [{ translateY: panY }],
             },
           ]}
           {...panResponder.panHandlers}
         >
-          <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={45} />
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(12,12,18,0.88)' }]} />
+          <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={50} />
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,16,0.92)' }]} />
 
-          <View style={styles.handleBar} />
+          {/* Tactile Drag Handle Bar */}
+          <View style={styles.dragHandleContainer}>
+            <View style={[styles.dragPill, { backgroundColor: `${accentColor}80` }]} />
+          </View>
 
+          {/* Header */}
           <View style={styles.header}>
-            <Text style={styles.headerTitle}>CREATOR & DEVELOPER</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={[styles.headerIconBox, { backgroundColor: `${accentColor}20` }]}>
+                <Sparkles color={accentColor} size={18} />
+              </View>
+              <Text style={styles.headerTitle}>DEVELOPER CREDITS</Text>
+            </View>
             <ScaleButton onPress={dismissSheet}>
               <View style={styles.closeBtn}>
-                <ChevronDown color="rgba(255,255,255,0.7)" size={22} />
+                <ChevronDown color="rgba(255,255,255,0.7)" size={20} />
               </View>
             </ScaleButton>
           </View>
 
-          <View style={styles.profileSection}>
-            <View style={[styles.avatarWrap, { backgroundColor: `${accentColor}25`, borderColor: `${accentColor}50` }]}>
-              <Text style={[styles.avatarLetter, { color: accentColor }]}>V</Text>
+          {/* Profile Card */}
+          <View style={styles.profileCard}>
+            <View style={[styles.avatarBox, { borderColor: `${accentColor}60` }]}>
+              <User color={accentColor} size={36} />
             </View>
-            <Text style={styles.creatorName}>Veer Madan</Text>
-            <Text style={[styles.creatorAlias, { color: accentColor }]}>VeeRM / VePlexity</Text>
-            <Text style={styles.creatorBio}>Crafted for music lovers & audiophiles</Text>
+            <View style={styles.profileInfo}>
+              <Text style={styles.devName}>Veer Madan</Text>
+              <Text style={[styles.devAlias, { color: accentColor }]}>@veplexity</Text>
+              <Text style={styles.devBio}>Lead Architect & Designer of VP Player</Text>
+            </View>
           </View>
 
+          {/* Connect Links */}
           <View style={styles.linksContainer}>
+            <Text style={styles.linksSectionHeader}>CONNECT & FOLLOW</Text>
             {links.map((link) => {
               const Icon = link.icon;
               return (
                 <TouchableOpacity
                   key={link.url}
-                  style={styles.linkCard}
-                  onPress={() => Linking.openURL(link.url)}
+                  style={styles.linkRow}
+                  onPress={() => Linking.openURL(link.url).catch(() => {})}
                   activeOpacity={0.7}
                 >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <View style={[styles.linkIconBox, { backgroundColor: `${accentColor}18` }]}>
-                      <Icon color={accentColor} size={16} />
-                    </View>
-                    <Text style={styles.linkLabel}>{link.label}</Text>
+                  <View style={[styles.linkIconBox, { backgroundColor: `${accentColor}18` }]}>
+                    <Icon color={accentColor} size={18} />
                   </View>
-                  <ExternalLink color={accentColor} size={16} />
+                  <Text style={styles.linkLabel}>{link.label}</Text>
+                  <ExternalLink color="rgba(255,255,255,0.3)" size={16} />
                 </TouchableOpacity>
               );
             })}
           </View>
 
-          <Text style={styles.buildVersion}>VP Player • Build 2.5.0 Flagship</Text>
+          <View style={styles.footer}>
+            <Text style={styles.footerText}>Crafted with passion • Vice City Edition</Text>
+            <Text style={styles.dragHint}>Drag down to close</Text>
+          </View>
         </Animated.View>
       </View>
     </Modal>
@@ -141,26 +182,32 @@ export const CreditsSheet = memo(CreditsSheetComponent);
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
     justifyContent: 'flex-end',
   },
-  sheetContainer: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+  sheet: {
+    width: '100%',
+    height: SHEET_HEIGHT,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
     overflow: 'hidden',
     borderTopWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: 36,
+    paddingHorizontal: 22,
+    paddingTop: 10,
+    shadowColor: '#000',
+    shadowOpacity: 0.6,
+    shadowRadius: 20,
+    elevation: 25,
   },
-  handleBar: {
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    alignSelf: 'center',
-    marginBottom: 14,
+  dragHandleContainer: {
+    width: '100%',
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  dragPill: {
+    width: 44,
+    height: 5,
+    borderRadius: 3,
   },
   header: {
     flexDirection: 'row',
@@ -168,11 +215,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 16,
   },
+  headerIconBox: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   headerTitle: {
-    color: 'rgba(255,255,255,0.45)',
+    color: 'rgba(255,255,255,0.6)',
     fontSize: 11,
     fontWeight: '800',
-    letterSpacing: 2.5,
+    letterSpacing: 2,
   },
   closeBtn: {
     width: 32,
@@ -182,52 +236,67 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  profileSection: {
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  avatarWrap: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 12,
-    borderWidth: 2,
-  },
-  avatarLetter: {
-    fontSize: 28,
-    fontWeight: '900',
-  },
-  creatorName: {
-    color: '#fff',
-    fontSize: 22,
-    fontWeight: '800',
-    marginBottom: 2,
-  },
-  creatorAlias: {
-    fontSize: 14,
-    fontWeight: '700',
-    letterSpacing: 1,
-    marginBottom: 4,
-  },
-  creatorBio: {
-    color: 'rgba(255,255,255,0.45)',
-    fontSize: 12,
-  },
-  linksContainer: {
-    gap: 8,
-    marginBottom: 10,
-  },
-  linkCard: {
+  profileCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     backgroundColor: 'rgba(255,255,255,0.03)',
-    borderRadius: 16,
+    borderRadius: 20,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.05)',
+  },
+  avatarBox: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1.5,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 16,
+  },
+  profileInfo: {
+    flex: 1,
+  },
+  devName: {
+    color: '#ffffff',
+    fontSize: 18,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  devAlias: {
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 1,
+    letterSpacing: 0.5,
+  },
+  devBio: {
+    color: 'rgba(255,255,255,0.4)',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  linksContainer: {
+    backgroundColor: 'rgba(255,255,255,0.02)',
+    borderRadius: 18,
     padding: 12,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.04)',
+  },
+  linksSectionHeader: {
+    color: 'rgba(255,255,255,0.3)',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.5,
+    marginBottom: 10,
+    marginLeft: 4,
+  },
+  linkRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderRadius: 12,
   },
   linkIconBox: {
     width: 32,
@@ -235,17 +304,26 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
+    marginRight: 12,
   },
   linkLabel: {
-    color: '#fff',
+    color: '#ffffff',
     fontSize: 14,
     fontWeight: '600',
+    flex: 1,
   },
-  buildVersion: {
+  footer: {
+    alignItems: 'center',
+    marginTop: 16,
+  },
+  footerText: {
     color: 'rgba(255,255,255,0.25)',
     fontSize: 11,
-    textAlign: 'center',
-    marginTop: 16,
-    letterSpacing: 2,
+    letterSpacing: 1,
+  },
+  dragHint: {
+    color: 'rgba(255,255,255,0.18)',
+    fontSize: 10,
+    marginTop: 4,
   },
 });
