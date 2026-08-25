@@ -554,12 +554,12 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   terminalWindow: {
-    height: 90,
-    backgroundColor: '#050508',
-    borderRadius: 10,
-    padding: 8,
+    height: 130,
+    backgroundColor: '#040804',
+    borderRadius: 12,
+    padding: 10,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(163,230,53,0.25)',
   },
   terminalScroll: {
     flex: 1,
@@ -567,7 +567,7 @@ const styles = StyleSheet.create({
   terminalLine: {
     color: '#a3e635',
     fontFamily: Platform.OS === 'android' ? 'monospace' : 'Courier',
-    fontSize: 10,
-    lineHeight: 14,
+    fontSize: 10.5,
+    lineHeight: 15,
   },
 });
