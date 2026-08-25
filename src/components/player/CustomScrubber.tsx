@@ -134,7 +134,9 @@ const CustomScrubberComponent = ({ accentColor }: CustomScrubberProps) => {
 
       <View style={styles.scrubberTimes}>
         <Text style={styles.scrubberTime}>{formatTime(displaySeconds)}</Text>
-        <Text style={styles.scrubberTime}>-{formatTime(Math.max(0, dur - displaySeconds))}</Text>
+        <Text style={styles.scrubberTime}>
+          {duration > 0 ? `-${formatTime(Math.max(0, dur - displaySeconds))}` : '--:--'}
+        </Text>
       </View>
     </View>
   );

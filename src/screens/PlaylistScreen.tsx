@@ -202,9 +202,10 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 18,
     paddingTop: 12,
     paddingBottom: 10,
+    gap: 8,
   },
   headerBtn: {
     width: 40,
@@ -216,10 +217,10 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     color: '#fff',
-    fontSize: 22,
+    fontSize: 19,
     fontWeight: '800',
     flex: 1,
-    marginHorizontal: 12,
+    letterSpacing: 0.2,
   },
   scanningBox: {
     flexDirection: 'row',

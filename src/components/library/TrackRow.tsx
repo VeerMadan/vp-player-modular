@@ -17,39 +17,76 @@ type TrackRowProps = {
 const areTracksEqual = (prev: TrackRowProps, next: TrackRowProps) =>
   prev.track.url === next.track.url &&
   prev.track.title === next.track.title &&
+  prev.track.artist === next.track.artist &&
   prev.isActive === next.isActive &&
   prev.isPlaying === next.isPlaying &&
-  prev.art === next.art;
+  prev.art === next.art &&
+  prev.accentColor === next.accentColor;
 
-const TrackRowComponent = ({ track, isActive, isPlaying, art, accentColor, onPress, onMenu, index }: TrackRowProps) => {
+const TrackRowComponent = ({
+  track,
+  isActive,
+  isPlaying,
+  art,
+  accentColor,
+  onPress,
+  onMenu,
+  index,
+}: TrackRowProps) => {
   return (
-    <View style={{ height: 72 }}>
+    <View style={styles.wrapper}>
       <TouchableOpacity
-        style={[styles.trackRow, isActive && { backgroundColor: 'rgba(255,255,255,0.03)' }]}
+        style={[
+          styles.trackRow,
+          isActive && [styles.activeRow, { backgroundColor: 'rgba(255,255,255,0.04)', borderColor: `${accentColor}25` }],
+        ]}
         onPress={() => onPress(index)}
         onLongPress={(e) => onMenu(e, track.url, track.title)}
-        activeOpacity={0.6}
+        activeOpacity={0.7}
       >
+        {/* Track Thumbnail */}
         <View style={styles.trackArtBox}>
           {art ? (
-            <Image source={{ uri: art }} style={styles.trackArtImg} resizeMode="cover" /> 
+            <Image source={{ uri: art }} style={styles.trackArtImg} resizeMode="cover" />
           ) : (
-            <View style={[styles.trackArtImg, { backgroundColor: isActive ? `${accentColor}22` : 'rgba(255,255,255,0.05)' }]}>
-              <Music color={isActive ? accentColor : 'rgba(255,255,255,0.3)'} size={20} />
+            <View style={[styles.fallbackArt, { backgroundColor: isActive ? `${accentColor}22` : 'rgba(255,255,255,0.04)' }]}>
+              <Music color={isActive ? accentColor : 'rgba(255,255,255,0.25)'} size={20} />
             </View>
           )}
           {isActive && isPlaying && (
-            <View style={styles.playingBadge}><NowPlayingBeacon accentColor={accentColor} /></View>
+            <View style={[styles.playingBeaconOverlay, { backgroundColor: 'rgba(0,0,0,0.45)' }]}>
+              <NowPlayingBeacon accentColor={accentColor} />
+            </View>
           )}
         </View>
 
+        {/* Track Info */}
         <View style={styles.trackInfoBox}>
-          <Text style={[styles.trackTitle, isActive && { color: accentColor }]} numberOfLines={1}>{track.title}</Text>
-          <Text style={styles.trackArtist} numberOfLines={1}>{track.artist}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {isActive && <View style={[styles.activeDot, { backgroundColor: accentColor }]} />}
+            <Text
+              style={[
+                styles.trackTitle,
+                isActive && { fontWeight: '700' },
+              ]}
+              numberOfLines={1}
+            >
+              {track.title || 'Unknown Title'}
+            </Text>
+          </View>
+          <Text style={styles.trackArtist} numberOfLines={1}>
+            {track.artist || 'Unknown Artist'}
+          </Text>
         </View>
 
-        <TouchableOpacity hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }} onPress={(e) => onMenu(e, track.url, track.title)} style={styles.trackMenuBtn}>
-          <MoreVertical color="rgba(255,255,255,0.3)" size={20} />
+        {/* 3-Dot Options Button */}
+        <TouchableOpacity
+          hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+          onPress={(e) => onMenu(e, track.url, track.title)}
+          style={styles.trackMenuBtn}
+          activeOpacity={0.6}
+        >
+          <MoreVertical color="rgba(255,255,255,0.35)" size={18} />
         </TouchableOpacity>
       </TouchableOpacity>
     </View>
@@ -59,12 +96,77 @@ const TrackRowComponent = ({ track, isActive, isPlaying, art, accentColor, onPre
 export const TrackRow = memo(TrackRowComponent, areTracksEqual);
 
 const styles = StyleSheet.create({
-  trackRow: { flexDirection: 'row', paddingVertical: 10, paddingHorizontal: 6, alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.04)' },
-  trackArtBox: { width: 52, height: 52, marginRight: 14, borderRadius: 8, overflow: 'hidden', position: 'relative', backgroundColor: 'rgba(255,255,255,0.02)' },
-  trackArtImg: { width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' },
-  trackInfoBox: { flex: 1, paddingRight: 8, justifyContent: 'center' },
-  trackTitle: { color: '#fff', fontSize: 16, fontWeight: '600', marginBottom: 2 },
-  trackArtist: { color: 'rgba(255,255,255,0.5)', fontSize: 13, fontWeight: '400' },
-  trackMenuBtn: { paddingLeft: 8, paddingVertical: 10 },
-  playingBadge: { position: 'absolute', bottom: 2, right: 2, justifyContent: 'center', alignItems: 'center' },
+  wrapper: {
+    height: 72,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    marginVertical: 2,
+  },
+  trackRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  activeRow: {
+    borderWidth: 1,
+  },
+  trackArtBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    marginRight: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
+  },
+  trackArtImg: {
+    width: '100%',
+    height: '100%',
+  },
+  fallbackArt: {
+    width: '100%',
+    height: '100%',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  playingBeaconOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 10,
+  },
+  trackInfoBox: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingRight: 10,
+  },
+  activeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  trackTitle: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '600',
+    letterSpacing: 0.1,
+    flex: 1,
+  },
+  trackArtist: {
+    color: 'rgba(255,255,255,0.5)',
+    fontSize: 13,
+    marginTop: 3,
+    fontWeight: '400',
+  },
+  trackMenuBtn: {
+    padding: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
 });

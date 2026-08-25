@@ -1,6 +1,5 @@
 import React, { memo, useEffect, useRef } from 'react';
 import { Animated, Dimensions, Easing, PanResponder, StyleSheet, View } from 'react-native';
-import LinearGradient from 'react-native-linear-gradient';
 import { ArtworkImage } from '../common/ArtworkImage';
 
 type TactileArtworkProps = {
@@ -26,13 +25,13 @@ const TactileArtworkComponent = ({
       Animated.sequence([
         Animated.timing(floatAnim, {
           toValue: 1,
-          duration: 4000,
+          duration: 3500,
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
         Animated.timing(floatAnim, {
           toValue: 0,
-          duration: 4000,
+          duration: 3500,
           easing: Easing.inOut(Easing.sin),
           useNativeDriver: true,
         }),
@@ -48,19 +47,16 @@ const TactileArtworkComponent = ({
       onPanResponderRelease: (_, gesture) => {
         const { dx, vx } = gesture;
 
-        // Swiped Left (dx < -50 or fast flick) -> Next Track
         if (dx < -50 || (dx < -25 && vx < -0.4)) {
           if (onSwipeLeft) onSwipeLeft();
-        }
-        // Swiped Right (dx > 50 or fast flick) -> Previous Track
-        else if (dx > 50 || (dx > 25 && vx > 0.4)) {
+        } else if (dx > 50 || (dx > 25 && vx > 0.4)) {
           if (onSwipeRight) onSwipeRight();
         }
 
         Animated.spring(pan, {
           toValue: { x: 0, y: 0 },
-          friction: 6,
-          tension: 45,
+          friction: 7,
+          tension: 50,
           useNativeDriver: false,
         }).start();
       },
@@ -69,52 +65,38 @@ const TactileArtworkComponent = ({
 
   const rotateX = pan.y.interpolate({
     inputRange: [-150, 150],
-    outputRange: ['10deg', '-10deg'],
+    outputRange: ['8deg', '-8deg'],
     extrapolate: 'clamp',
   });
   const rotateY = pan.x.interpolate({
     inputRange: [-150, 150],
-    outputRange: ['-10deg', '10deg'],
+    outputRange: ['-8deg', '8deg'],
     extrapolate: 'clamp',
   });
   const translateX = pan.x.interpolate({
     inputRange: [-200, 200],
-    outputRange: [-60, 60],
+    outputRange: [-50, 50],
     extrapolate: 'clamp',
   });
-  const translateYFloat = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -10] });
-  const shadowOpacity = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0.4, 0.65] });
-  const artSize = width * 0.82;
+  const translateYFloat = floatAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -8] });
+  const artSize = Math.min(width - 48, 360);
 
   return (
     <Animated.View style={[styles.artworkWrap, { transform: [{ translateY: translateYFloat }] }]}>
       <Animated.View
         style={[
-          styles.artworkShadow,
+          styles.cardContainer,
           {
             width: artSize,
             height: artSize,
-            backgroundColor: accentColor,
-            opacity: shadowOpacity,
-            transform: [{ scale: 1.06 }],
+            transform: [
+              { perspective: 1000 },
+              { translateX },
+              { rotateX },
+              { rotateY },
+            ],
           },
         ]}
-        pointerEvents="none"
-      />
-
-      <Animated.View
-        style={{
-          width: artSize,
-          height: artSize,
-          justifyContent: 'center',
-          alignItems: 'center',
-          transform: [
-            { perspective: 900 },
-            { translateX },
-            { rotateX },
-            { rotateY },
-          ],
-        }}
         {...swipeResponder.panHandlers}
       >
         <ArtworkImage
@@ -137,17 +119,20 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingVertical: 12,
+  },
+  cardContainer: {
+    borderRadius: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.6,
+    shadowRadius: 28,
+    elevation: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
   },
   artworkImg: {
     borderRadius: 24,
     overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
   },
-  artworkShadow: {
-    position: 'absolute',
-    borderRadius: 24,
-    opacity: 0.5,
-  },
-});
+});

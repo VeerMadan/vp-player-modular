@@ -5,12 +5,12 @@ import {
 } from 'react-native';
 import { BlurView } from '@react-native-community/blur';
 import {
-  Volume2, Palette, HardDrive, Trash2, Sparkles, ChevronLeft, RefreshCw, FolderSearch, X
+  Volume2, Palette, HardDrive, Trash2, Sparkles, ChevronDown, RefreshCw, FolderSearch
 } from 'lucide-react-native';
 import { ScaleButton } from '../common/ScaleButton';
 
-const { width, height } = Dimensions.get('window');
-const SIDEBAR_WIDTH = Math.min(340, width * 0.84);
+const { height } = Dimensions.get('window');
+const SHEET_HEIGHT = Math.min(580, height * 0.78);
 
 const ACCENT_PALETTE = [
   { name: 'Crimson', color: '#fa243c' },
@@ -48,25 +48,42 @@ const SettingsSheetComponent = ({
   onReplayIntro,
   onScanDeviceStorage,
 }: SettingsSheetProps) => {
-  const slideAnim = useRef(new Animated.Value(-SIDEBAR_WIDTH)).current;
-  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const panY = useRef(new Animated.Value(SHEET_HEIGHT)).current;
+  const backdropAnim = useRef(new Animated.Value(0)).current;
+
+  const dismissSheet = () => {
+    Animated.parallel([
+      Animated.timing(panY, {
+        toValue: SHEET_HEIGHT,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+      Animated.timing(backdropAnim, {
+        toValue: 0,
+        duration: 180,
+        useNativeDriver: true,
+      }),
+    ]).start(() => onClose());
+  };
 
   const panResponder = useRef(
     PanResponder.create({
-      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dx) > 8,
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, gesture) => gesture.dy > 5,
+      onMoveShouldSetPanResponderCapture: (_, gesture) => gesture.dy > 8,
       onPanResponderMove: (_, gesture) => {
-        if (gesture.dx < 0) {
-          slideAnim.setValue(Math.max(-SIDEBAR_WIDTH, gesture.dx));
+        if (gesture.dy > 0) {
+          panY.setValue(gesture.dy);
         }
       },
       onPanResponderRelease: (_, gesture) => {
-        if (gesture.dx < -60 || gesture.vx < -0.4) {
-          dismissSidebar();
+        if (gesture.dy > 100 || gesture.vy > 0.5) {
+          dismissSheet();
         } else {
-          Animated.spring(slideAnim, {
+          Animated.spring(panY, {
             toValue: 0,
             friction: 8,
-            tension: 75,
+            tension: 80,
             useNativeDriver: true,
           }).start();
         }
@@ -77,76 +94,65 @@ const SettingsSheetComponent = ({
   useEffect(() => {
     if (visible) {
       Animated.parallel([
-        Animated.spring(slideAnim, {
+        Animated.spring(panY, {
           toValue: 0,
           friction: 8,
           tension: 75,
           useNativeDriver: true,
         }),
-        Animated.timing(fadeAnim, {
+        Animated.timing(backdropAnim, {
           toValue: 1,
           duration: 200,
           useNativeDriver: true,
         }),
       ]).start();
     } else {
-      slideAnim.setValue(-SIDEBAR_WIDTH);
-      fadeAnim.setValue(0);
+      panY.setValue(SHEET_HEIGHT);
+      backdropAnim.setValue(0);
     }
-  }, [visible, slideAnim, fadeAnim]);
-
-  const dismissSidebar = () => {
-    Animated.parallel([
-      Animated.timing(slideAnim, {
-        toValue: -SIDEBAR_WIDTH,
-        duration: 200,
-        useNativeDriver: true,
-      }),
-      Animated.timing(fadeAnim, {
-        toValue: 0,
-        duration: 200,
-        useNativeDriver: true,
-      }),
-    ]).start(() => onClose());
-  };
+  }, [visible, panY, backdropAnim]);
 
   if (!visible) return null;
 
   return (
-    <Modal visible={visible} transparent animationType="none" onRequestClose={dismissSidebar}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={dismissSheet}>
       <View style={styles.overlay}>
-        {/* Blurred Backdrop with Fade */}
-        <Animated.View style={[StyleSheet.absoluteFill, { opacity: fadeAnim }]}>
-          <Pressable style={styles.backdropPressable} onPress={dismissSidebar}>
-            <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={30} />
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.55)' }]} />
+        {/* Blurred Backdrop */}
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: backdropAnim }]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={dismissSheet}>
+            <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={25} />
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.6)' }]} />
           </Pressable>
         </Animated.View>
 
-        {/* Left Side Sliding Drawer Sidebar */}
+        {/* Buttery Smooth Draggable Bottom Sheet */}
         <Animated.View
           style={[
-            styles.sidebar,
+            styles.sheet,
             {
-              transform: [{ translateX: slideAnim }],
+              transform: [{ translateY: panY }],
             },
           ]}
-          {...panResponder.panHandlers}
         >
           <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={50} />
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,16,0.92)' }]} />
 
-          {/* Sidebar Header */}
-          <View style={styles.header}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={[styles.headerIconBox, { backgroundColor: `${accentColor}22` }]}>
+          {/* Drag Handle Bar */}
+          <View style={styles.dragHandleContainer} {...panResponder.panHandlers}>
+            <View style={[styles.dragPill, { backgroundColor: `${accentColor}80` }]} />
+          </View>
+
+          {/* Header */}
+          <View style={styles.header} {...panResponder.panHandlers}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={[styles.headerIconBox, { backgroundColor: `${accentColor}20` }]}>
                 <Sparkles color={accentColor} size={18} />
               </View>
               <Text style={styles.headerTitle}>PRODUCER DASHBOARD</Text>
             </View>
-            <ScaleButton onPress={dismissSidebar}>
+            <ScaleButton onPress={dismissSheet}>
               <View style={styles.closeBtn}>
-                <ChevronLeft color="rgba(255,255,255,0.7)" size={22} />
+                <ChevronDown color="rgba(255,255,255,0.7)" size={20} />
               </View>
             </ScaleButton>
           </View>
@@ -227,7 +233,7 @@ const SettingsSheetComponent = ({
             <TouchableOpacity
               style={styles.actionCard}
               onPress={() => {
-                dismissSidebar();
+                dismissSheet();
                 onScanDeviceStorage();
               }}
               activeOpacity={0.7}
@@ -248,7 +254,7 @@ const SettingsSheetComponent = ({
             <TouchableOpacity
               style={styles.actionCard}
               onPress={() => {
-                dismissSidebar();
+                dismissSheet();
                 setTimeout(() => onReplayIntro(), 180);
               }}
               activeOpacity={0.7}
@@ -267,7 +273,7 @@ const SettingsSheetComponent = ({
 
             <View style={styles.footer}>
               <Text style={styles.buildVersion}>VP Player • Build 2.5.0 Flagship</Text>
-              <Text style={styles.gestureHint}>Swipe left to close</Text>
+              <Text style={styles.dragHint}>Drag down to close</Text>
             </View>
           </ScrollView>
         </Animated.View>
@@ -281,32 +287,38 @@ export const SettingsSheet = memo(SettingsSheetComponent);
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    flexDirection: 'row',
+    justifyContent: 'flex-end',
   },
-  backdropPressable: {
-    flex: 1,
-  },
-  sidebar: {
-    width: SIDEBAR_WIDTH,
-    height: '100%',
-    borderRightWidth: 1,
+  sheet: {
+    width: '100%',
+    height: SHEET_HEIGHT,
+    borderTopLeftRadius: 32,
+    borderTopRightRadius: 32,
+    overflow: 'hidden',
+    borderTopWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
-    paddingTop: 48,
-    paddingHorizontal: 18,
-    paddingBottom: 24,
+    paddingHorizontal: 20,
+    paddingTop: 8,
     shadowColor: '#000',
     shadowOpacity: 0.6,
-    shadowRadius: 24,
+    shadowRadius: 20,
     elevation: 25,
+  },
+  dragHandleContainer: {
+    width: '100%',
+    alignItems: 'center',
+    paddingVertical: 8,
+  },
+  dragPill: {
+    width: 44,
+    height: 5,
+    borderRadius: 3,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
+    marginBottom: 16,
   },
   headerIconBox: {
     width: 32,
@@ -316,7 +328,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    color: 'rgba(255,255,255,0.7)',
+    color: 'rgba(255,255,255,0.6)',
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 2,
@@ -337,7 +349,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.03)',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
@@ -345,7 +357,7 @@ const styles = StyleSheet.create({
   },
   cardColumn: {
     backgroundColor: 'rgba(255,255,255,0.03)',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
@@ -356,7 +368,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: 'rgba(255,255,255,0.03)',
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1,
@@ -429,15 +441,15 @@ const styles = StyleSheet.create({
   },
   footer: {
     alignItems: 'center',
-    marginTop: 24,
-    paddingBottom: 20,
+    marginTop: 18,
+    paddingBottom: 24,
   },
   buildVersion: {
     color: 'rgba(255,255,255,0.25)',
     fontSize: 11,
     letterSpacing: 2,
   },
-  gestureHint: {
+  dragHint: {
     color: 'rgba(255,255,255,0.18)',
     fontSize: 10,
     marginTop: 4,
