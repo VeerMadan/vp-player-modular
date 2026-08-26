@@ -7,41 +7,51 @@ type AudioVisualizerProps = {
 };
 
 const AudioVisualizerComponent = ({ isPlaying, accentColor }: AudioVisualizerProps) => {
-  const anims = useRef(Array(6).fill(0).map(() => new Animated.Value(0.2))).current;
+  const anims = useRef(
+    [0.35, 0.75, 0.95, 0.6, 0.85, 0.4].map(v => new Animated.Value(v))
+  ).current;
+
+  const loopRefs = useRef<Animated.CompositeAnimation[]>([]);
 
   useEffect(() => {
-    const startAnim = (anim: Animated.Value, idx: number) => {
-      if (!isPlaying) return;
-
-      Animated.sequence([
-        Animated.timing(anim, {
-          toValue: Math.random() * 0.85 + 0.15,
-          duration: 140 + idx * 20,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }),
-        Animated.timing(anim, {
-          toValue: 0.2,
-          duration: 160 + idx * 15,
-          easing: Easing.linear,
-          useNativeDriver: true,
-        }),
-      ]).start(({ finished }) => {
-        if (finished && isPlaying) startAnim(anim, idx);
-      });
-    };
-
     if (isPlaying) {
-      anims.forEach((anim, i) => startAnim(anim, i));
+      const speeds = [320, 480, 390, 520, 360, 440];
+      const peaks = [0.85, 1.0, 0.9, 0.95, 0.8, 0.7];
+
+      loopRefs.current = anims.map((anim, i) => {
+        const loop = Animated.loop(
+          Animated.sequence([
+            Animated.timing(anim, {
+              toValue: peaks[i],
+              duration: speeds[i] / 2,
+              easing: Easing.inOut(Easing.sin),
+              useNativeDriver: true,
+            }),
+            Animated.timing(anim, {
+              toValue: 0.2,
+              duration: speeds[i] / 2,
+              easing: Easing.inOut(Easing.sin),
+              useNativeDriver: true,
+            }),
+          ])
+        );
+        loop.start();
+        return loop;
+      });
     } else {
+      loopRefs.current.forEach(l => l.stop());
       anims.forEach(anim => {
         Animated.timing(anim, {
           toValue: 0.2,
-          duration: 250,
+          duration: 200,
           useNativeDriver: true,
         }).start();
       });
     }
+
+    return () => {
+      loopRefs.current.forEach(l => l.stop());
+    };
   }, [anims, isPlaying]);
 
   return (
@@ -54,7 +64,7 @@ const AudioVisualizerComponent = ({ isPlaying, accentColor }: AudioVisualizerPro
             {
               backgroundColor: accentColor,
               transform: [{ scaleY: anim }],
-              opacity: 0.85,
+              opacity: 0.88,
             },
           ]}
         />
@@ -76,6 +86,5 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     width: 3,
     height: 16,
-    backgroundColor: '#fa243c',
   },
 });

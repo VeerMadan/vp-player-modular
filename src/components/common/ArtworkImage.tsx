@@ -20,17 +20,24 @@ const ArtworkImageComponent = ({
   style,
 }: ArtworkImageProps) => {
   const dimensionStyle = typeof size === 'number' ? { width: size, height: size } : { width: size, height: size };
-  const iconSize = Math.max(20, typeof size === 'number' ? size * 0.28 : 28);
+  const iconSize = Math.max(22, typeof size === 'number' ? size * 0.28 : 28);
 
   if (!uri) {
-    // Plain View + solid color, not LinearGradient. This matches the
-    // pre-refactor pattern that was proven to render correctly — if a
-    // LinearGradient/SVG child-compositing issue is why the Music icon
-    // stopped showing (colored box rendering, icon not), this removes
-    // that dependency from the path entirely.
     return (
-      <View style={[styles.placeholder, dimensionStyle, { borderRadius, backgroundColor: accentColor }, style]}>
-        <Music color="rgba(255,255,255,0.78)" size={iconSize} />
+      <View
+        style={[
+          styles.placeholder,
+          dimensionStyle,
+          {
+            borderRadius,
+            backgroundColor: '#12121a',
+            borderWidth: 1,
+            borderColor: 'rgba(255,255,255,0.08)',
+          },
+          style,
+        ]}
+      >
+        <Music color={`${accentColor}99`} size={iconSize} />
       </View>
     );
   }

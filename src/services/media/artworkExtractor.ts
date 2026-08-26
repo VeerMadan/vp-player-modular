@@ -1,4 +1,5 @@
 import RNFS from 'react-native-fs';
+import * as ScopedStorage from 'react-native-scoped-storage';
 import { Buffer } from 'buffer';
 import {
   findOpusHeaderPackets,
@@ -11,8 +12,8 @@ import {
   ParsedAudioMetadata,
 } from '../../utils/byteParsers';
 
-const FAST_HEADER_READ_BYTES = 128 * 1024; // 128KB reads tags in <1ms
-const FULL_METADATA_READ_BYTES = 1.2 * 1024 * 1024; // 1.2MB for large cover arts
+// Read 1.5MB to ensure large embedded album arts (up to 1.5MB JPEG/PNG) are fully captured
+const HEADER_READ_BYTES = 1.5 * 1024 * 1024;
 
 const inMemoryCoverCache = new Map<string, string>();
 
@@ -33,9 +34,6 @@ export const extractMetadata = async (
     return { coverUri: inMemoryCoverCache.get(uri)! };
   }
 
-  let tempPath: string | null = null;
-  let targetReadPath = uri;
-
   const stableId = generateStableHash(uri);
   const jpgCachedPath = `${RNFS.DocumentDirectoryPath}/art_${stableId}.jpg`;
   const pngCachedPath = `${RNFS.DocumentDirectoryPath}/art_${stableId}.png`;
@@ -52,21 +50,42 @@ export const extractMetadata = async (
   } catch {}
 
   try {
+    let bytes: Buffer | null = null;
+
     if (uri.startsWith('content://')) {
-      tempPath = `${RNFS.CachesDirectoryPath}/temp_${stableId}_${Date.now()}.tmp`;
-      await RNFS.copyFile(uri, tempPath);
-      targetReadPath = tempPath;
+      // Direct ScopedStorage Base64 Read (Works 100% on Android Content URIs)
+      try {
+        const base64Data = await ScopedStorage.readFile(uri, 'base64');
+        if (base64Data) {
+          bytes = Buffer.from(base64Data, 'base64');
+        }
+      } catch {
+        // Fallback via RNFS if ScopedStorage fails
+        try {
+          const raw = await RNFS.read(uri, HEADER_READ_BYTES, 0, 'base64');
+          if (raw) bytes = Buffer.from(raw, 'base64');
+        } catch {}
+      }
     } else {
-      targetReadPath = decodeURIComponent(uri.replace(/^file:\/\//, ''));
+      // Direct Filesystem Read
+      const cleanPath = decodeURIComponent(uri.replace(/^file:\/\//, ''));
+      try {
+        const base64Data = await RNFS.read(cleanPath, HEADER_READ_BYTES, 0, 'base64');
+        if (base64Data) {
+          bytes = Buffer.from(base64Data, 'base64');
+        }
+      } catch {}
     }
 
-    // Step 1: Ultra-fast 128KB header read (extracts tags and embedded art in <1ms)
-    let base64Data = await RNFS.read(targetReadPath, FAST_HEADER_READ_BYTES, 0, 'base64');
-    let bytes = Buffer.from(base64Data, 'base64');
+    if (!bytes || bytes.length === 0) {
+      return {
+        coverUri: cachedCoverUri || null,
+      };
+    }
 
     let parsed: ParsedAudioMetadata | null = null;
 
-    // 1. Try ID3v2 (MP3, WAV, AIFF)
+    // 1. Try ID3v2 (MP3, WAV, AIFF, FLAC)
     parsed = parseID3v2(bytes);
 
     // 2. Try MP4 / M4A / AAC atoms
@@ -106,10 +125,10 @@ export const extractMetadata = async (
       coverUri = `file://${artPath}`;
     }
 
-    // 6. Universal Hex Scanner fallback for unindexed raw pictures
+    // 6. Universal Hex Scanner fallback for raw embedded JPEG/PNG
     if (!coverUri) {
       const fallbackArt = extractUniversalArtwork(bytes, false);
-      if (fallbackArt) {
+      if (fallbackArt && fallbackArt.base64) {
         const isPng = fallbackArt.ext === 'png';
         const artPath = isPng ? pngCachedPath : jpgCachedPath;
         await RNFS.writeFile(artPath, fallbackArt.base64, 'base64');
@@ -143,9 +162,5 @@ export const extractMetadata = async (
     return {
       coverUri: cachedCoverUri || null,
     };
-  } finally {
-    if (tempPath) {
-      RNFS.unlink(tempPath).catch(() => {});
-    }
   }
-};
+};

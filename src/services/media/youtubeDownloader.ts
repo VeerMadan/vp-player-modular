@@ -42,10 +42,13 @@ export function extractYouTubeVideoId(inputUrl: string): string | null {
 
 export function generateYtDlpCommand(url: string, format: YouTubeAudioFormat): string {
   const ext = format.ext;
-  if (ext === 'wav') {
-    return `yt-dlp.exe -x --audio-format wav --embed-thumbnail --add-metadata -o "Music/%(title)s.%(ext)s" "${url}"`;
+  if (ext === 'opus') {
+    return `yt-dlp -f "bestaudio[ext=webm]/bestaudio" --extract-audio --audio-format opus --embed-thumbnail --embed-metadata --add-metadata "${url}"`;
   }
-  return `yt-dlp -f "bestaudio[ext=webm]/bestaudio" --extract-audio --audio-format ${ext} --embed-thumbnail --embed-metadata --add-metadata --ignore-errors --concurrent-fragments 8 -o "Music/%(title)s.%(ext)s" "${url}"`;
+  if (ext === 'wav') {
+    return `yt-dlp -f "bestaudio" --extract-audio --audio-format wav --audio-quality 0 --embed-metadata --add-metadata -o "Music/%(title)s.%(ext)s" "${url}"`;
+  }
+  return `yt-dlp -f "bestaudio" --extract-audio --audio-format ${ext} --audio-quality 0 --embed-thumbnail --embed-metadata --add-metadata -o "Music/%(title)s.%(ext)s" "${url}"`;
 }
 
 export async function fetchYouTubeInfo(videoId: string): Promise<YouTubeVideoInfo> {

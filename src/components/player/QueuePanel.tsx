@@ -1,14 +1,18 @@
-import React, { memo, useEffect, useRef } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, FlatList, Animated, Dimensions, Image, PanResponder } from 'react-native';
+import React, { memo, useEffect, useRef, useState, useCallback } from 'react';
+import {
+  StyleSheet, Text, View, TouchableOpacity, FlatList, Animated,
+  Dimensions, Image, PanResponder, Vibration
+} from 'react-native';
 import { BlurView } from '@react-native-community/blur';
-import { ChevronDown, ChevronUp, Music, Trash2, GripVertical } from 'lucide-react-native';
+import { Music, Trash2, GripVertical, X } from 'lucide-react-native';
 import { AudioVisualizer } from './AudioVisualizer';
 import { getArtworkUri } from '../../utils/getArtworkUri';
+import { ScaleButton } from '../common/ScaleButton';
 
 const { height } = Dimensions.get('window');
 const SNAP_CLOSED = height;
-const SNAP_HALF = height * 0.45;
-const SNAP_FULL = 54;
+const SNAP_HALF = height * 0.48;
+const SNAP_FULL = 50;
 
 type QueuePanelProps = {
   visible: boolean;
@@ -23,7 +27,134 @@ type QueuePanelProps = {
   onRemoveTrack?: (index: number) => void;
 };
 
-export const QueuePanel = memo(({
+type DraggableQueueItemProps = {
+  item: any;
+  index: number;
+  isCurrent: boolean;
+  isPlaying: boolean;
+  accentColor: string;
+  artworkCache: Record<string, string>;
+  onSelect: () => void;
+  onRemove?: () => void;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  isFirst: boolean;
+  isLast: boolean;
+};
+
+const DraggableQueueItem = memo(({
+  item,
+  index,
+  isCurrent,
+  isPlaying,
+  accentColor,
+  artworkCache,
+  onSelect,
+  onRemove,
+  onMoveUp,
+  onMoveDown,
+  isFirst,
+  isLast,
+}: DraggableQueueItemProps) => {
+  const panY = useRef(new Animated.Value(0)).current;
+  const isDragging = useRef(false);
+
+  const dragResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 4,
+      onPanResponderGrant: () => {
+        isDragging.current = true;
+        try {
+          Vibration.vibrate(10);
+        } catch {}
+      },
+      onPanResponderMove: (_, g) => {
+        panY.setValue(g.dy);
+      },
+      onPanResponderRelease: (_, g) => {
+        isDragging.current = false;
+        const dy = g.dy;
+
+        if (dy < -30 && !isFirst && onMoveUp) {
+          onMoveUp();
+        } else if (dy > 30 && !isLast && onMoveDown) {
+          onMoveDown();
+        }
+
+        Animated.spring(panY, {
+          toValue: 0,
+          friction: 6,
+          tension: 60,
+          useNativeDriver: true,
+        }).start();
+      },
+    })
+  ).current;
+
+  const artUri = getArtworkUri(item, artworkCache);
+
+  return (
+    <Animated.View
+      style={[
+        styles.itemContainer,
+        isCurrent && [styles.currentQueueItem, { borderColor: `${accentColor}40` }],
+        {
+          transform: [{ translateY: panY }],
+        },
+      ]}
+    >
+      <TouchableOpacity
+        style={styles.itemClickable}
+        onPress={onSelect}
+        activeOpacity={0.7}
+      >
+        <View style={styles.itemArtBox}>
+          {artUri ? (
+            <Image source={{ uri: artUri }} style={styles.itemArt} resizeMode="cover" />
+          ) : (
+            <View style={[styles.itemArt, { backgroundColor: isCurrent ? `${accentColor}25` : 'rgba(255,255,255,0.04)' }]}>
+              <Music color={isCurrent ? accentColor : 'rgba(255,255,255,0.3)'} size={18} />
+            </View>
+          )}
+        </View>
+
+        <View style={styles.textContainer}>
+          <Text style={[styles.itemTitle, isCurrent && { color: '#ffffff', fontWeight: '800' }]} numberOfLines={1}>
+            {item.title || 'Unknown Title'}
+          </Text>
+          <Text style={styles.itemArtist} numberOfLines={1}>
+            {item.artist || 'Unknown Artist'}
+          </Text>
+        </View>
+
+        {isCurrent && (
+          <View style={styles.visualizerWrap}>
+            <AudioVisualizer isPlaying={isPlaying} accentColor={accentColor} />
+          </View>
+        )}
+      </TouchableOpacity>
+
+      {!isCurrent && (
+        <View style={styles.itemActions}>
+          {/* Hold and Drag Grip */}
+          <View style={styles.gripHitArea} {...dragResponder.panHandlers}>
+            <GripVertical color="rgba(255,255,255,0.4)" size={20} />
+          </View>
+
+          {/* Remove Track */}
+          {onRemove && (
+            <TouchableOpacity onPress={onRemove} style={styles.deleteBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Trash2 color="#ff4757" size={16} />
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+    </Animated.View>
+  );
+});
+
+const QueuePanelComponent = ({
   visible,
   onClose,
   queue,
@@ -44,61 +175,54 @@ export const QueuePanel = memo(({
       Animated.spring(panY, {
         toValue: SNAP_HALF,
         friction: 8,
-        tension: 55,
+        tension: 65,
         useNativeDriver: true,
       }).start();
     } else {
       currentSnapRef.current = SNAP_CLOSED;
       Animated.timing(panY, {
         toValue: height,
-        duration: 250,
+        duration: 200,
         useNativeDriver: true,
       }).start();
     }
   }, [visible, panY]);
 
-  const panResponder = useRef(
+  const sheetPanResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 4,
-      onPanResponderGrant: () => {
-        panY.stopAnimation((val) => {
-          panY.setOffset(val);
-          panY.setValue(0);
-        });
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dy) > 4,
+      onPanResponderMove: (_, g) => {
+        const nextVal = currentSnapRef.current + g.dy;
+        if (nextVal >= SNAP_FULL) {
+          panY.setValue(nextVal);
+        }
       },
-      onPanResponderMove: Animated.event([null, { dy: panY }], { useNativeDriver: false }),
-      onPanResponderRelease: (_, gesture) => {
-        panY.flattenOffset();
-        const currentY = (currentSnapRef.current || SNAP_HALF) + gesture.dy;
-        const velocity = gesture.vy;
+      onPanResponderRelease: (_, g) => {
+        const currentY = currentSnapRef.current + g.dy;
+        const velocity = g.vy;
 
-        // Fling down or dragged below threshold -> Close
         if (velocity > 0.8 || currentY > height * 0.7) {
           currentSnapRef.current = SNAP_CLOSED;
           Animated.timing(panY, {
             toValue: height,
-            duration: 200,
+            duration: 180,
             useNativeDriver: true,
           }).start(() => onClose());
-        }
-        // Fling up or dragged above threshold -> Expand full
-        else if (velocity < -0.8 || currentY < height * 0.3) {
+        } else if (velocity < -0.8 || currentY < height * 0.3) {
           currentSnapRef.current = SNAP_FULL;
           Animated.spring(panY, {
             toValue: SNAP_FULL,
             friction: 8,
-            tension: 50,
+            tension: 65,
             useNativeDriver: true,
           }).start();
-        }
-        // Snap back to half
-        else {
+        } else {
           currentSnapRef.current = SNAP_HALF;
           Animated.spring(panY, {
             toValue: SNAP_HALF,
             friction: 8,
-            tension: 50,
+            tension: 65,
             useNativeDriver: true,
           }).start();
         }
@@ -109,104 +233,67 @@ export const QueuePanel = memo(({
   if (!visible) return null;
 
   return (
-    <Animated.View style={[styles.wrapper, { transform: [{ translateY: panY }] }]}>
-      <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={40} />
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,16,0.85)' }]} />
+    <Animated.View
+      style={[
+        styles.wrapper,
+        {
+          transform: [{ translateY: panY }],
+        },
+      ]}
+    >
+      <BlurView style={StyleSheet.absoluteFill} blurType="dark" blurAmount={50} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,10,16,0.94)' }]} />
 
-      <View style={styles.headerBlock} {...panResponder.panHandlers}>
-        <View style={styles.sheetHandle} />
+      {/* Sheet Drag Header */}
+      <View style={styles.headerBlock} {...sheetPanResponder.panHandlers}>
+        <View style={[styles.sheetHandle, { backgroundColor: `${accentColor}80` }]} />
         <View style={styles.headerRow}>
           <View>
-            <Text style={styles.panelTitle}>UPCOMING QUEUE</Text>
-            <Text style={styles.panelSubtitle}>{queue.length} tracks</Text>
+            <Text style={styles.panelTitle}>UP NEXT</Text>
+            <Text style={styles.panelSubtitle}>{queue.length} Tracks in Queue</Text>
           </View>
-          <TouchableOpacity onPress={onClose} style={styles.closeBtn} hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}>
-            <ChevronDown color="rgba(255,255,255,0.7)" size={22} />
-          </TouchableOpacity>
+          <ScaleButton onPress={onClose}>
+            <View style={styles.closeBtn}>
+              <X color="rgba(255,255,255,0.7)" size={18} />
+            </View>
+          </ScaleButton>
         </View>
       </View>
 
+      {/* Queue Track List */}
       <FlatList
         data={queue}
-        keyExtractor={(item, index) => `${item.url}_${index}`}
+        keyExtractor={(item, idx) => `${item.url}_${idx}`}
         contentContainerStyle={styles.listContainer}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={10}
+        maxToRenderPerBatch={10}
+        windowSize={5}
         renderItem={({ item, index }) => {
           const isCurrent = currentTrack?.url === item.url;
-          const artUri = getArtworkUri(item, artworkCache) || item.artwork;
-
           return (
-            <View style={[styles.itemContainer, isCurrent && { backgroundColor: `${accentColor}15`, borderColor: `${accentColor}30` }]}>
-              <TouchableOpacity
-                style={styles.itemClickable}
-                onPress={() => onTrackSelect(index)}
-                activeOpacity={0.7}
-              >
-                <View style={styles.itemArtBox}>
-                  {artUri ? (
-                    <Image source={{ uri: artUri }} style={styles.itemArt} resizeMode="cover" />
-                  ) : (
-                    <View style={[styles.itemArt, { backgroundColor: 'rgba(255,255,255,0.06)' }]}>
-                      <Music color="rgba(255,255,255,0.3)" size={16} />
-                    </View>
-                  )}
-                </View>
-
-                <View style={styles.textContainer}>
-                  <Text style={[styles.itemTitle, isCurrent && { color: accentColor }]} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-                  <Text style={styles.itemArtist} numberOfLines={1}>
-                    {item.artist}
-                  </Text>
-                </View>
-
-                {isCurrent && (
-                  <View style={styles.actionPadding}>
-                    <AudioVisualizer isPlaying={isPlaying} accentColor={accentColor} />
-                  </View>
-                )}
-              </TouchableOpacity>
-
-              {/* Reorder & Remove Controls for upcoming tracks */}
-              {!isCurrent && (
-                <View style={styles.reorderControls}>
-                  {index > 0 && onMoveTrack && (
-                    <TouchableOpacity
-                      onPress={() => onMoveTrack(index, index - 1)}
-                      style={styles.reorderBtn}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <ChevronUp color="rgba(255,255,255,0.5)" size={18} />
-                    </TouchableOpacity>
-                  )}
-                  {index < queue.length - 1 && onMoveTrack && (
-                    <TouchableOpacity
-                      onPress={() => onMoveTrack(index, index + 1)}
-                      style={styles.reorderBtn}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <ChevronDown color="rgba(255,255,255,0.5)" size={18} />
-                    </TouchableOpacity>
-                  )}
-                  {onRemoveTrack && (
-                    <TouchableOpacity
-                      onPress={() => onRemoveTrack(index)}
-                      style={styles.reorderBtn}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <Trash2 color="#ff4757" size={16} />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              )}
-            </View>
+            <DraggableQueueItem
+              item={item}
+              index={index}
+              isCurrent={isCurrent}
+              isPlaying={isPlaying}
+              accentColor={accentColor}
+              artworkCache={artworkCache}
+              onSelect={() => onTrackSelect(index)}
+              onRemove={onRemoveTrack ? () => onRemoveTrack(index) : undefined}
+              onMoveUp={onMoveTrack ? () => onMoveTrack(index, index - 1) : undefined}
+              onMoveDown={onMoveTrack ? () => onMoveTrack(index, index + 1) : undefined}
+              isFirst={index === 0}
+              isLast={index === queue.length - 1}
+            />
           );
         }}
       />
     </Animated.View>
   );
-});
+};
+
+export const QueuePanel = memo(QueuePanelComponent);
 
 const styles = StyleSheet.create({
   wrapper: {
@@ -219,13 +306,14 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 32,
     borderTopRightRadius: 32,
     overflow: 'hidden',
+    borderTopWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
     elevation: 25,
   },
   headerBlock: {
-    paddingHorizontal: 24,
-    paddingTop: 16,
+    paddingHorizontal: 20,
+    paddingTop: 10,
     paddingBottom: 14,
-    backgroundColor: 'transparent',
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(255,255,255,0.08)',
   },
@@ -233,9 +321,8 @@ const styles = StyleSheet.create({
     width: 44,
     height: 5,
     borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.3)',
     alignSelf: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
   },
   headerRow: {
     flexDirection: 'row',
@@ -244,28 +331,27 @@ const styles = StyleSheet.create({
   },
   panelTitle: {
     color: 'rgba(255,255,255,0.9)',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '800',
     letterSpacing: 2,
   },
   panelSubtitle: {
     color: 'rgba(255,255,255,0.4)',
-    fontSize: 12,
-    fontWeight: '500',
+    fontSize: 11,
     marginTop: 2,
   },
   closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.08)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   listContainer: {
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 120,
+    paddingTop: 10,
+    paddingBottom: 100,
   },
   itemContainer: {
     flexDirection: 'row',
@@ -277,6 +363,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.04)',
     overflow: 'hidden',
   },
+  currentQueueItem: {
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+  },
   itemClickable: {
     flex: 1,
     flexDirection: 'row',
@@ -284,11 +374,13 @@ const styles = StyleSheet.create({
     padding: 10,
   },
   itemArtBox: {
-    width: 48,
-    height: 48,
+    width: 46,
+    height: 46,
     borderRadius: 10,
     overflow: 'hidden',
     marginRight: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.06)',
   },
   itemArt: {
     width: '100%',
@@ -298,33 +390,35 @@ const styles = StyleSheet.create({
   },
   textContainer: {
     flex: 1,
-    paddingRight: 8,
   },
   itemTitle: {
-    color: '#fff',
-    fontSize: 15,
+    color: '#ffffff',
+    fontSize: 14,
     fontWeight: '600',
-    marginBottom: 2,
   },
   itemArtist: {
     color: 'rgba(255,255,255,0.5)',
-    fontSize: 13,
+    fontSize: 12,
+    marginTop: 2,
   },
-  actionPadding: {
-    paddingRight: 8,
+  visualizerWrap: {
+    paddingLeft: 8,
+    paddingRight: 4,
   },
-  reorderControls: {
+  itemActions: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingRight: 10,
-    gap: 4,
+    gap: 8,
   },
-  reorderBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.05)',
+  gripHitArea: {
+    padding: 8,
     justifyContent: 'center',
     alignItems: 'center',
   },
-});
+  deleteBtn: {
+    padding: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+});
