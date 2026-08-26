@@ -12,8 +12,8 @@ import {
   ParsedAudioMetadata,
 } from '../../utils/byteParsers';
 
-// Read 1.5MB to ensure large embedded album arts (up to 1.5MB JPEG/PNG) are fully captured
-const HEADER_READ_BYTES = 1.5 * 1024 * 1024;
+// Read only 128KB max to prevent JS thread freezing. Over 95% of cover arts fit within 128KB.
+const HEADER_READ_BYTES = 128 * 1024;
 
 const inMemoryCoverCache = new Map<string, string>();
 
@@ -49,25 +49,26 @@ export const extractMetadata = async (
     }
   } catch {}
 
+  let tempPath: string | null = null;
+
   try {
     let bytes: Buffer | null = null;
 
     if (uri.startsWith('content://')) {
-      // Direct ScopedStorage Base64 Read (Works 100% on Android Content URIs)
-      try {
-        const base64Data = await ScopedStorage.readFile(uri, 'base64');
-        if (base64Data) {
-          bytes = Buffer.from(base64Data, 'base64');
-        }
-      } catch {
-        // Fallback via RNFS if ScopedStorage fails
-        try {
-          const raw = await RNFS.read(uri, HEADER_READ_BYTES, 0, 'base64');
-          if (raw) bytes = Buffer.from(raw, 'base64');
-        } catch {}
+      // For ScopedStorage content URIs, copy to a temp file first.
+      // Do NOT read base64 directly from `readFile` as it loads the entire file (e.g. 10MB) into memory, freezing JS!
+      tempPath = `${RNFS.CachesDirectoryPath}/temp_${stableId}.mp3`;
+      await new Promise<void>((resolve, reject) => {
+        ScopedStorage.copyFile(uri, `file://${tempPath}`, () => {
+          resolve();
+        }).catch(reject);
+      });
+      const base64Data = await RNFS.read(tempPath, HEADER_READ_BYTES, 0, 'base64');
+      if (base64Data) {
+        bytes = Buffer.from(base64Data, 'base64');
       }
     } else {
-      // Direct Filesystem Read
+      // Direct Filesystem Read (Only 128KB!)
       const cleanPath = decodeURIComponent(uri.replace(/^file:\/\//, ''));
       try {
         const base64Data = await RNFS.read(cleanPath, HEADER_READ_BYTES, 0, 'base64');
@@ -78,9 +79,7 @@ export const extractMetadata = async (
     }
 
     if (!bytes || bytes.length === 0) {
-      return {
-        coverUri: cachedCoverUri || null,
-      };
+      return { coverUri: cachedCoverUri || null };
     }
 
     let parsed: ParsedAudioMetadata | null = null;
@@ -140,7 +139,6 @@ export const extractMetadata = async (
       inMemoryCoverCache.set(uri, coverUri);
     }
 
-    // 7. Fallback title/artist cleaning if tags weren't embedded
     let finalTitle = parsed?.title?.trim();
     let finalArtist = parsed?.artist?.trim();
     let finalAlbum = parsed?.album?.trim();
@@ -162,5 +160,9 @@ export const extractMetadata = async (
     return {
       coverUri: cachedCoverUri || null,
     };
+  } finally {
+    if (tempPath) {
+      RNFS.unlink(tempPath).catch(() => {});
+    }
   }
 };

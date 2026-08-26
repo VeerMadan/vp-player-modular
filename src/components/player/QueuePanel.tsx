@@ -168,9 +168,11 @@ const QueuePanelComponent = ({
 }: QueuePanelProps) => {
   const panY = useRef(new Animated.Value(height)).current;
   const currentSnapRef = useRef(SNAP_CLOSED);
+  const [renderVisible, setRenderVisible] = useState(visible);
 
   useEffect(() => {
     if (visible) {
+      setRenderVisible(true);
       currentSnapRef.current = SNAP_HALF;
       Animated.spring(panY, {
         toValue: SNAP_HALF,
@@ -182,9 +184,11 @@ const QueuePanelComponent = ({
       currentSnapRef.current = SNAP_CLOSED;
       Animated.timing(panY, {
         toValue: height,
-        duration: 200,
+        duration: 250,
         useNativeDriver: true,
-      }).start();
+      }).start(() => {
+        setRenderVisible(false);
+      });
     }
   }, [visible, panY]);
 
@@ -230,7 +234,7 @@ const QueuePanelComponent = ({
     })
   ).current;
 
-  if (!visible) return null;
+  if (!renderVisible) return null;
 
   return (
     <Animated.View

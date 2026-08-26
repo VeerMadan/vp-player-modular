@@ -124,9 +124,9 @@ async function resolveAudioDownloadUrl(videoId: string, format: YouTubeAudioForm
 
   // Engine 2: Cobalt Stream Mirrors
   const cobaltMirrors = [
-    'https://co.wuk.sh/api/json',
-    'https://api.cobalt.tools/api/json',
-    'https://cobalt-api.kwiatekm.tokyo/api/json',
+    'https://api.cobalt.tools',
+    'https://cobalt-api.kwiatekm.tokyo',
+    'https://co.wuk.sh'
   ];
 
   for (const mirror of cobaltMirrors) {
@@ -136,11 +136,13 @@ async function resolveAudioDownloadUrl(videoId: string, format: YouTubeAudioForm
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
+          'Origin': mirror,
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
         },
         body: JSON.stringify({
           url: `https://www.youtube.com/watch?v=${videoId}`,
           isAudioOnly: true,
-          aFormat: format.ext === 'opus' ? 'opus' : format.ext === 'wav' ? 'wav' : format.ext === 'm4a' ? 'aac' : 'mp3',
+          aFormat: format.ext === 'opus' ? 'opus' : format.ext === 'wav' ? 'wav' : 'mp3',
         }),
       });
 
@@ -157,7 +159,7 @@ async function resolveAudioDownloadUrl(videoId: string, format: YouTubeAudioForm
   const pipedInstances = [
     'https://pipedapi.kavin.rocks',
     'https://api.piped.privacy.com.de',
-    'https://piped-api.lunar.icu',
+    'https://piped-api.lunar.icu'
   ];
 
   for (const inst of pipedInstances) {
