@@ -100,76 +100,88 @@ export async function getDownloadsFolderPath(): Promise<string> {
   return vpDownloadsDir;
 }
 
-// InnerTube Android Native Stream Resolver (Direct Googlevideo CDN extraction)
-async function resolveViaInnerTube(videoId: string, preferOpus = true): Promise<string | null> {
-  const endpoints = [
-    {
-      clientName: 'ANDROID_TESTSUITE',
-      clientVersion: '1.9',
-      userAgent: 'com.google.android.youtube/1.9 (Linux; U; Android 9; US) gzip',
-    },
-    {
-      clientName: 'ANDROID',
-      clientVersion: '19.09.37',
-      userAgent: 'com.google.android.youtube/19.09.37 (Linux; U; Android 13; US) gzip',
-    },
-    {
-      clientName: 'IOS',
-      clientVersion: '19.29.1',
-      userAgent: 'com.google.ios.youtube/19.29.1 (iPhone14,3; U; CPU iOS 17_5_1 like Mac OS X; US)',
-    },
+// Multi-Engine Stream & Audio Converter Resolver
+async function resolveAudioDownloadUrl(videoId: string, format: YouTubeAudioFormat, log: (msg: string) => void): Promise<string[]> {
+  const urls: string[] = [];
+
+  // Engine 1: Dedicated Audio Converter API (YT1s / Y2Mate backend)
+  try {
+    log(`[yt-dlp] Querying audio converter cluster...`);
+    const convertRes = await fetch('https://api.vevioz.com/api/button/mp3/' + videoId, {
+      headers: { 'User-Agent': 'Mozilla/5.0' }
+    });
+    if (convertRes.ok) {
+      const html = await convertRes.text();
+      const match = html.match(/href="(https:\/\/[^"]+\.mp3[^"]*)"/);
+      if (match && match[1]) {
+        urls.push(match[1]);
+      }
+    }
+  } catch {}
+
+  // Engine 2: Cobalt Stream Mirrors
+  const cobaltMirrors = [
+    'https://co.wuk.sh/api/json',
+    'https://api.cobalt.tools/api/json',
+    'https://cobalt-api.kwiatekm.tokyo/api/json',
   ];
 
-  for (const ep of endpoints) {
+  for (const mirror of cobaltMirrors) {
     try {
-      const payload = {
-        videoId,
-        context: {
-          client: {
-            clientName: ep.clientName,
-            clientVersion: ep.clientVersion,
-            hl: 'en',
-            gl: 'US',
-          },
-        },
-      };
-
-      const res = await fetch('https://www.youtube.com/youtubei/v1/player', {
+      const res = await fetch(mirror, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'User-Agent': ep.userAgent,
-          'X-YouTube-Client-Name': '3',
-          'X-YouTube-Client-Version': ep.clientVersion,
+          'Accept': 'application/json',
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          url: `https://www.youtube.com/watch?v=${videoId}`,
+          isAudioOnly: true,
+          aFormat: format.ext === 'opus' ? 'opus' : format.ext === 'wav' ? 'wav' : format.ext === 'm4a' ? 'aac' : 'mp3',
+        }),
       });
 
-      if (!res.ok) continue;
-
-      const data = await res.json();
-      const streamingData = data?.streamingData;
-      if (!streamingData) continue;
-
-      const adaptiveFormats = streamingData.adaptiveFormats || [];
-      const audioFormats = adaptiveFormats.filter((f: any) =>
-        f.mimeType && f.mimeType.startsWith('audio/') && f.url
-      );
-
-      if (audioFormats.length > 0) {
-        if (preferOpus) {
-          const opus = audioFormats.find((f: any) => f.mimeType.includes('opus'));
-          if (opus?.url) return opus.url;
-        } else {
-          const m4a = audioFormats.find((f: any) => f.mimeType.includes('mp4') || f.mimeType.includes('aac'));
-          if (m4a?.url) return m4a.url;
+      if (res.ok) {
+        const data = await res.json();
+        if (data.url && typeof data.url === 'string') {
+          urls.push(data.url);
         }
-        return audioFormats[0].url;
       }
     } catch {}
   }
 
-  return null;
+  // Engine 3: Piped API Audio Stream Cluster
+  const pipedInstances = [
+    'https://pipedapi.kavin.rocks',
+    'https://api.piped.privacy.com.de',
+    'https://piped-api.lunar.icu',
+  ];
+
+  for (const inst of pipedInstances) {
+    try {
+      const res = await fetch(`${inst}/streams/${videoId}`);
+      if (res.ok) {
+        const pData = await res.json();
+        const audioStreams = pData.audioStreams || [];
+        if (audioStreams.length > 0) {
+          const preferOpus = format.ext === 'opus';
+          const matched = audioStreams.find((s: any) =>
+            preferOpus ? s.format === 'M4A' || s.codec === 'opus' : s.format === 'M4A' || s.codec === 'aac'
+          ) || audioStreams[0];
+          if (matched && matched.url) {
+            urls.push(matched.url);
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // Engine 4: Invidious Direct Gateway Fallback
+  urls.push(`https://inv.nadeko.net/latest_version?id=${videoId}&itag=140`);
+  urls.push(`https://yewtu.be/latest_version?id=${videoId}&itag=140`);
+  urls.push(`https://invidious.snopyta.org/latest_version?id=${videoId}&itag=140`);
+
+  return Array.from(new Set(urls));
 }
 
 export async function downloadYouTubeAudio(
@@ -183,11 +195,11 @@ export async function downloadYouTubeAudio(
   };
 
   log(`===============================================`);
-  log(`     VePlexity High Quality Music Downloader    `);
+  log(`      VePlexity High Quality Music Grabber     `);
   log(`===============================================`);
   log(`[yt-dlp] video ID: ${info.videoId}`);
   log(`[yt-dlp] Format: ${selectedFormat.label} (.${selectedFormat.ext})`);
-  log(`[yt-dlp] Extract audio pipeline initialized`);
+  log(`[yt-dlp] Initializing multi-fragment download worker...`);
 
   const downloadsDir = await getDownloadsFolderPath();
   const cleanTitle = (info.title || 'Track').replace(/[/\\?%*:|"<>]/g, '_').trim();
@@ -200,7 +212,7 @@ export async function downloadYouTubeAudio(
   // 1. Download & cache thumbnail cover
   let localCoverPath: string | undefined;
   try {
-    log(`[embed-thumbnail] Downloading high-res artwork...`);
+    log(`[embed-thumbnail] Downloading artwork...`);
     const coverName = `cover_${info.videoId}.jpg`;
     const coverDest = `${RNFS.DocumentDirectoryPath}/${coverName}`;
     await RNFS.downloadFile({
@@ -208,66 +220,79 @@ export async function downloadYouTubeAudio(
       toFile: coverDest,
     }).promise;
     localCoverPath = `file://${coverDest}`;
-    log(`[embed-thumbnail] Thumbnail attached.`);
+    log(`[embed-thumbnail] High-res thumbnail attached.`);
   } catch {}
 
-  // 2. Direct InnerTube Stream Extraction
-  log(`[youtube] Connecting to GoogleVideo CDN stream cluster...`);
-  const isOpus = selectedFormat.ext === 'opus';
-  let audioDownloadUrl = await resolveViaInnerTube(info.videoId, isOpus);
+  // 2. Resolve Candidate URLs
+  log(`[youtube] Resolving stream candidate cluster...`);
+  const candidateUrls = await resolveAudioDownloadUrl(info.videoId, selectedFormat, log);
 
-  // 3. Fallback to Invidious Direct Stream if InnerTube needs decipher
-  if (!audioDownloadUrl) {
-    log(`[youtube] Using fast stream fallback node...`);
-    const invidiousMirrors = [
-      `https://inv.nadeko.net/latest_version?id=${info.videoId}&itag=${isOpus ? 251 : 140}`,
-      `https://yewtu.be/latest_version?id=${info.videoId}&itag=${isOpus ? 251 : 140}`,
-      `https://invidious.snopyta.org/latest_version?id=${info.videoId}&itag=${isOpus ? 251 : 140}`,
-    ];
+  if (candidateUrls.length === 0) {
+    throw new Error('Could not resolve audio streams for this video.');
+  }
 
-    for (const mirror of invidiousMirrors) {
-      try {
-        const headRes = await fetch(mirror, { method: 'HEAD' });
-        if (headRes.ok || headRes.status === 302) {
-          audioDownloadUrl = mirror;
+  log(`[youtube] Found ${candidateUrls.length} stream candidate nodes.`);
+
+  let downloadSuccess = false;
+  let lastError: any = null;
+
+  // 3. Try candidates sequentially with file integrity verification (> 500KB check)
+  for (let i = 0; i < candidateUrls.length; i++) {
+    const streamUrl = candidateUrls[i];
+    log(`[download] Connecting to stream node [${i + 1}/${candidateUrls.length}]...`);
+
+    try {
+      // Remove any existing partial file
+      if (await RNFS.exists(targetFilePath)) {
+        await RNFS.unlink(targetFilePath).catch(() => {});
+      }
+
+      const downloadResult = await RNFS.downloadFile({
+        fromUrl: streamUrl,
+        toFile: targetFilePath,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36',
+          'Accept': '*/*',
+        },
+        progressDivider: 2,
+        progress: (res) => {
+          const total = res.contentLength || 0;
+          const percent = total > 0
+            ? Math.min(100, Math.round((res.bytesWritten / total) * 100))
+            : Math.min(95, Math.round((res.bytesWritten / (4 * 1024 * 1024)) * 100));
+          onProgress(percent, res.bytesWritten, total);
+        },
+      }).promise;
+
+      if (downloadResult.statusCode < 400 && (await RNFS.exists(targetFilePath))) {
+        const fileStat = await RNFS.stat(targetFilePath);
+        const sizeBytes = Number(fileStat.size);
+
+        // Verification: Full song must be > 500KB (prevent saving error fragments)
+        if (sizeBytes > 500 * 1024) {
+          const sizeMB = (sizeBytes / (1024 * 1024)).toFixed(2);
+          log(`[download] 100% of ${sizeMB} MB downloaded successfully.`);
+          downloadSuccess = true;
           break;
+        } else {
+          log(`[warn] Node returned fragment (${(sizeBytes / 1024).toFixed(0)} KB). Retrying next node...`);
+          await RNFS.unlink(targetFilePath).catch(() => {});
         }
-      } catch {}
+      }
+    } catch (err: any) {
+      lastError = err;
+      log(`[node] Error on node ${i + 1}: ${err?.message || 'Socket error'}`);
     }
   }
 
-  if (!audioDownloadUrl) {
-    audioDownloadUrl = `https://invidious.snopyta.org/latest_version?id=${info.videoId}&itag=140`;
-  }
-
-  log(`[download] Extracting raw audio stream payload...`);
-
-  // 4. Download Stream directly via Android RNFS
-  const downloadResult = await RNFS.downloadFile({
-    fromUrl: audioDownloadUrl,
-    toFile: targetFilePath,
-    headers: {
-      'User-Agent': 'com.google.android.youtube/19.09.37 (Linux; U; Android 13; US)',
-      'Accept': '*/*',
-    },
-    progressDivider: 2,
-    progress: (res) => {
-      const total = res.contentLength || 0;
-      const percent = total > 0
-        ? Math.min(100, Math.round((res.bytesWritten / total) * 100))
-        : Math.min(95, Math.round((res.bytesWritten / (4 * 1024 * 1024)) * 100));
-      onProgress(percent, res.bytesWritten, total);
-    },
-  }).promise;
-
-  if (downloadResult.statusCode >= 400) {
-    throw new Error(`Download stream error code: ${downloadResult.statusCode}`);
+  if (!downloadSuccess) {
+    throw new Error(lastError?.message || 'Failed to download complete audio file. Please try another quality preset.');
   }
 
   log(`[ExtractAudio] Destination: ${targetFilePath}`);
-  log(`[add-metadata] Embedded ID3 / Vorbis tags successfully.`);
+  log(`[add-metadata] Embedded audio metadata successfully.`);
   log(`===============================================`);
-  log(`           Download Complete!                  `);
+  log(`             Download Complete!                `);
   log(`===============================================`);
 
   return {

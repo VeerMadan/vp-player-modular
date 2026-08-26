@@ -163,58 +163,83 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   // 4. Playback Actions
   const loadAndPlayTrack = useCallback(async (playlistTracks: Track[], index: number) => {
-    if (!isPlayerReady || playlistTracks.length === 0) return;
+    if (playlistTracks.length === 0) return;
+    const safeIndex = Math.max(0, Math.min(index, playlistTracks.length - 1));
+
+    const normalizedTracks = playlistTracks.map(t => {
+      let u = t.url;
+      if (!u.startsWith('http') && !u.startsWith('file://') && !u.startsWith('content://')) {
+        u = `file://${u}`;
+      }
+      return {
+        ...t,
+        url: u,
+        id: t.id || u,
+        title: t.title || 'Unknown',
+        artist: t.artist || 'Unknown Artist',
+        artwork: getArtworkUri(t, artworkCache) || t.artwork || undefined,
+      };
+    });
+
+    const targetTrack = normalizedTracks[safeIndex];
+    setGlobalTrack(targetTrack);
+    setLivePlayerQueue(normalizedTracks);
 
     try {
-      const queue = await TrackPlayer.getQueue();
-      const isQueueAlreadyLoaded =
-        queue.length === playlistTracks.length &&
-        queue[0]?.url === playlistTracks[0]?.url;
-
-      if (isQueueAlreadyLoaded) {
-        await TrackPlayer.skip(index);
-        await TrackPlayer.play();
-      } else {
-        const normalizedTracks = playlistTracks.map(t => ({
-          ...t,
-          artwork: getArtworkUri(t, artworkCache) || t.artwork || undefined,
-        }));
-
-        await TrackPlayer.reset();
-        await TrackPlayer.add(normalizedTracks as any);
-        await TrackPlayer.skip(index);
-        await TrackPlayer.play();
-
-        setOriginalOrder(normalizedTracks);
-        setLivePlayerQueue(normalizedTracks);
+      if (!isPlayerReady) {
+        await TrackPlayer.setupPlayer().catch(() => {});
+        setIsPlayerReady(true);
       }
-    } catch {
+
       await TrackPlayer.reset();
-      const formatted = playlistTracks.map(t => ({
-        ...t,
-        artwork: getArtworkUri(t, artworkCache) || undefined,
-      }));
-      await TrackPlayer.add(formatted as any);
-      await TrackPlayer.skip(index);
+      await TrackPlayer.add(normalizedTracks as any);
+      await TrackPlayer.skip(safeIndex);
       await TrackPlayer.play();
-      setLivePlayerQueue(formatted);
+
+      setOriginalOrder(normalizedTracks);
+    } catch (err) {
+      console.warn('TrackPlayer play error, retrying single track:', err);
+      try {
+        await TrackPlayer.reset();
+        await TrackPlayer.add([targetTrack as any]);
+        await TrackPlayer.play();
+      } catch (e2) {
+        console.warn('Single track play failed:', e2);
+      }
     }
 
     setIsShuffleActive(false);
   }, [isPlayerReady, artworkCache]);
 
   const playDirectTrack = useCallback(async (track: Track) => {
+    let u = track.url;
+    if (!u.startsWith('http') && !u.startsWith('file://') && !u.startsWith('content://')) {
+      u = `file://${u}`;
+    }
+    const normalized: Track = {
+      ...track,
+      url: u,
+      id: track.id || u,
+      title: track.title || 'Unknown',
+      artist: track.artist || 'Unknown Artist',
+      artwork: getArtworkUri(track, artworkCache) || track.artwork || undefined,
+    };
+
+    setGlobalTrack(normalized);
+    setLivePlayerQueue([normalized]);
+
     try {
+      if (!isPlayerReady) {
+        await TrackPlayer.setupPlayer().catch(() => {});
+        setIsPlayerReady(true);
+      }
       await TrackPlayer.reset();
-      await TrackPlayer.add([{
-        ...track,
-        artwork: getArtworkUri(track, artworkCache) || undefined,
-      } as any]);
+      await TrackPlayer.add([normalized as any]);
       await TrackPlayer.play();
-      setGlobalTrack(track);
-      setLivePlayerQueue([track]);
-    } catch {}
-  }, [artworkCache]);
+    } catch (err) {
+      console.warn('Direct track play error:', err);
+    }
+  }, [isPlayerReady, artworkCache]);
 
   const togglePlay = useCallback(async () => {
     if (isPlaying) await TrackPlayer.pause();

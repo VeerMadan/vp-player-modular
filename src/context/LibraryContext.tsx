@@ -58,7 +58,7 @@ type LibraryContextType = {
   syncDownloadsFolder: () => Promise<void>;
   pickCustomFolderForPlaylist: () => Promise<void>;
   pickPlaylistCover: (playlistId: string) => Promise<void>;
-  createPlaylist: (name: string) => void;
+  createPlaylist: (name: string) => string;
   deletePlaylist: (playlistId: string) => Promise<void>;
   removeTrack: (playlistId: string, trackUrl: string) => Promise<void>;
   addTrackToPlaylistById: (playlistId: string, track: Track) => void;
@@ -348,12 +348,14 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } catch {}
   }, []);
 
-  const createPlaylist = useCallback((name: string) => {
-    if (!name.trim()) return;
+  const createPlaylist = useCallback((name: string): string => {
+    if (!name.trim()) return '';
+    const newId = Date.now().toString();
     setPlaylists(prev => [
       ...prev,
-      { id: Date.now().toString(), name: name.trim(), tracks: [] },
+      { id: newId, name: name.trim(), tracks: [] },
     ]);
+    return newId;
   }, []);
 
   const deletePlaylist = useCallback(async (playlistId: string) => {

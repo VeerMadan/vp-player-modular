@@ -26,6 +26,7 @@ import { SettingsSheet } from './src/components/sheets/SettingsSheet';
 import { CreditsSheet } from './src/components/sheets/CreditsSheet';
 import { AddActionModal } from './src/components/sheets/AddActionModal';
 import { YouTubeDownloaderModal } from './src/components/sheets/YouTubeDownloaderModal';
+import { CreatePlaylistModal } from './src/components/sheets/CreatePlaylistModal';
 import { SongInfoModal } from './src/components/sheets/SongInfoModal';
 import { PlaylistPickerModal } from './src/components/sheets/PlaylistPickerModal';
 import { ContextMenu } from './src/components/sheets/ContextMenu';
@@ -86,6 +87,7 @@ const MainAppNavigator = memo(() => {
     removeTrack,
     addTrackToPlaylistById,
     createPlaylistAndAddTrack,
+    createPlaylist,
   } = useLibrary();
 
   const {
@@ -106,6 +108,7 @@ const MainAppNavigator = memo(() => {
   const [showSettings, setShowSettings] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
   const [showAddAction, setShowAddAction] = useState(false);
+  const [showCreatePlaylist, setShowCreatePlaylist] = useState(false);
   const [showYouTubeDownloader, setShowYouTubeDownloader] = useState(false);
   const [showSongInfo, setShowSongInfo] = useState(false);
   const [selectedSongInfo, setSelectedSongInfo] = useState<Track | null>(null);
@@ -167,6 +170,7 @@ const MainAppNavigator = memo(() => {
       if (showSongInfo) { setShowSongInfo(false); return true; }
       if (showPlaylistPicker) { setShowPlaylistPicker(false); return true; }
       if (showYouTubeDownloader) { setShowYouTubeDownloader(false); return true; }
+      if (showCreatePlaylist) { setShowCreatePlaylist(false); return true; }
       if (showAddAction) { setShowAddAction(false); return true; }
       if (showQuickPlay) {
         setShowQuickPlay(false);
@@ -357,9 +361,26 @@ const MainAppNavigator = memo(() => {
             accentColor={accentColor}
             onClose={() => setShowAddAction(false)}
             onCreatePlaylist={() => {
-              // handled via library screen inline input or picker
+              setShowAddAction(false);
+              setShowCreatePlaylist(true);
             }}
-            onDownloadYouTube={() => setShowYouTubeDownloader(true)}
+            onDownloadYouTube={() => {
+              setShowAddAction(false);
+              setShowYouTubeDownloader(true);
+            }}
+          />
+
+          {/* Create Playlist Modal */}
+          <CreatePlaylistModal
+            visible={showCreatePlaylist}
+            accentColor={accentColor}
+            onClose={() => setShowCreatePlaylist(false)}
+            onCreate={(name) => {
+              const newId = createPlaylist(name);
+              if (newId) {
+                setActivePlaylistId(newId);
+              }
+            }}
           />
 
           {/* YouTube Downloader Modal with CLI Runner */}

@@ -54,10 +54,10 @@ const PlaylistScreenComponent = ({
 
   const handlePlayIndex = useCallback(
     (index: number) => {
-      if (!activePlaylist) return;
-      loadAndPlayTrack(activePlaylist.tracks, index);
+      if (filteredTracks.length === 0) return;
+      loadAndPlayTrack(filteredTracks, index);
     },
-    [activePlaylist, loadAndPlayTrack]
+    [filteredTracks, loadAndPlayTrack]
   );
 
   const renderTrackItem = useCallback(
@@ -66,7 +66,7 @@ const PlaylistScreenComponent = ({
         track={item}
         index={index}
         isActive={globalTrack?.url === item.url}
-        isPlaying={isPlaying}
+        isPlaying={isPlaying && globalTrack?.url === item.url}
         art={getArtworkUri(item, artworkCache) || undefined}
         accentColor={accentColor}
         onPress={handlePlayIndex}
