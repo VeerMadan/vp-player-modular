@@ -137,13 +137,20 @@ const FullPlayerModalComponent = ({ onOpenTrackMenu }: FullPlayerModalProps) => 
                   {globalTrack.artist || 'Unknown Artist'}
                 </Text>
               </View>
-              {isPlaying && <AudioVisualizer isPlaying={isPlaying} accentColor={accentColor} />}
+              <View style={styles.trackInfoRight}>
+                {isPlaying && <AudioVisualizer isPlaying={isPlaying} accentColor={accentColor} />}
+                <ScaleButton onPress={() => setShowQueuePanel(true)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                  <View style={styles.queueBtn}>
+                    <ListMusic color="rgba(255,255,255,0.7)" size={24} />
+                  </View>
+                </ScaleButton>
+              </View>
             </View>
 
             {/* Custom Scrubber */}
             <CustomScrubber accentColor={accentColor} />
 
-            {/* Symmetrical, Centered 6-Button Controls Bar */}
+            {/* Symmetrical 5-Button Transport Controls (Perfectly Centered) */}
             <View style={styles.controlsBar}>
               <ScaleButton onPress={toggleShuffle} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
                 <View style={styles.controlIconWrap}>
@@ -185,12 +192,6 @@ const FullPlayerModalComponent = ({ onOpenTrackMenu }: FullPlayerModalProps) => 
                   ) : (
                     <Repeat color={repeatModeIndex === 1 ? accentColor : 'rgba(255,255,255,0.4)'} size={22} />
                   )}
-                </View>
-              </ScaleButton>
-
-              <ScaleButton onPress={() => setShowQueuePanel((v) => !v)} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
-                <View style={styles.controlIconWrap}>
-                  <ListMusic color={showQueuePanel ? accentColor : 'rgba(255,255,255,0.4)'} size={22} />
                 </View>
               </ScaleButton>
             </View>
@@ -260,6 +261,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginBottom: 20,
     paddingHorizontal: 8,
+  },
+  trackInfoRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
+  queueBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   trackTexts: {
     flex: 1,

@@ -130,6 +130,54 @@ export const LibraryProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setArtworkCache(prev => ({ ...prev, [url]: artUri }));
   }, []);
 
+  // Resume metadata extraction for any tracks missing cover arts on startup
+  useEffect(() => {
+    if (dataLoaded && !isScanningStorage) {
+      const tracksMissingMeta: { uri: string; name: string }[] = [];
+      const existingTracks: Track[] = [];
+      const seenUris = new Set<string>();
+
+      playlists.forEach(p => {
+        p.tracks?.forEach(t => {
+          if (!seenUris.has(t.url)) {
+            seenUris.add(t.url);
+            existingTracks.push(t);
+            // If track doesn't have an artwork and isn't in cache
+            if (!t.artwork && !artworkCache[t.url] && (t.url.startsWith('file://') || t.url.startsWith('content://'))) {
+              tracksMissingMeta.push({ uri: t.url, name: t.url.split('/').pop() || '' });
+            }
+          }
+        });
+      });
+
+      if (tracksMissingMeta.length > 0) {
+        processMetadataInChunks(
+          tracksMissingMeta,
+          existingTracks,
+          extractMetadata,
+          ({ tracks: batchTracks, artworkEntries }) => {
+            if (Object.keys(artworkEntries).length > 0) {
+              setArtworkCache(prev => ({ ...prev, ...artworkEntries }));
+            }
+            const batchMap = new Map(batchTracks.map(t => [t.url, t]));
+            setPlaylists(prev =>
+              prev.map(p => ({
+                ...p,
+                tracks: (p.tracks ?? []).map(t => {
+                  const updated = batchMap.get(t.url);
+                  return updated ? { ...t, ...updated, artwork: updated.artwork || undefined } : t;
+                }),
+              }))
+            );
+          },
+          2, // Concurrency 2 for background safety
+          15, // Batch size 15
+          200 // 200ms gap between batches to ensure 120Hz smooth UI!
+        ).catch(() => {});
+      }
+    }
+  }, [dataLoaded]);
+
   // 3. Fast Device Storage Auto-Scanner (Batched & Non-blocking)
   const scanEntireStorageForLocalFiles = useCallback(async () => {
     if (isScanningStorage) return;

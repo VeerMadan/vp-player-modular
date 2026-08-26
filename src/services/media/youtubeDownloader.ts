@@ -204,7 +204,8 @@ export async function downloadYouTubeAudio(
   log(`===============================================`);
   log(`[yt-dlp] video ID: ${info.videoId}`);
   log(`[yt-dlp] Format: ${selectedFormat.label} (.${selectedFormat.ext})`);
-  log(`[yt-dlp] Initializing multi-fragment download worker...`);
+  log(`[info] Android cannot run Windows yt-dlp.exe native binaries.`);
+  log(`[info] Initializing Cloud Proxy Node stream resolver...`);
 
   const downloadsDir = await getDownloadsFolderPath();
   const cleanTitle = (info.title || 'Track').replace(/[/\\?%*:|"<>]/g, '_').trim();
