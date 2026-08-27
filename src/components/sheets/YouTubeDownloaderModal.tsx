@@ -291,6 +291,12 @@ const YouTubeDownloaderModalComponent = ({
 
                 {/* Live Console Logs Window */}
                 <View style={styles.terminalWindow}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={{ color: 'rgba(255,255,255,0.4)', fontSize: 10, fontWeight: '700' }}>Terminal Output</Text>
+                    <TouchableOpacity onPress={() => Clipboard.setString(terminalLogs.join('\n'))}>
+                      <Text style={{ color: accentColor, fontSize: 10, fontWeight: '700' }}>Copy Logs</Text>
+                    </TouchableOpacity>
+                  </View>
                   <ScrollView ref={terminalScrollRef} style={styles.terminalScroll}>
                     {terminalLogs.map((line, idx) => (
                       <Text key={idx} style={styles.terminalLine}>{line}</Text>

@@ -156,11 +156,31 @@ export function parseOpusTags(tagsPacket: Uint8Array): ParsedAudioMetadata {
 function decodeID3String(buf: Uint8Array, encodingByte: number): string {
   try {
     if (buf.length === 0) return '';
-    if (encodingByte === 0) return Buffer.from(buf).toString('latin1').replace(/\0+$/, '').trim();
-    if (encodingByte === 1) return Buffer.from(buf).toString('utf16le').replace(/\0+$/, '').trim();
-    if (encodingByte === 2) return Buffer.from(buf).toString('utf16le').replace(/\0+$/, '').trim();
-    if (encodingByte === 3) return Buffer.from(buf).toString('utf8').replace(/\0+$/, '').trim();
-    return Buffer.from(buf).toString('utf8').replace(/\0+$/, '').trim();
+    const nodeBuf = Buffer.from(buf);
+
+    if (encodingByte === 1 || encodingByte === 2) {
+      // Check for UTF-16 Big Endian BOM (FE FF)
+      if (nodeBuf.length >= 2 && nodeBuf[0] === 0xfe && nodeBuf[1] === 0xff) {
+        const swapped = Buffer.alloc(nodeBuf.length - 2);
+        for (let i = 0; i < swapped.length; i += 2) {
+          if (i + 1 < swapped.length) {
+            swapped[i] = nodeBuf[i + 3];
+            swapped[i + 1] = nodeBuf[i + 2];
+          }
+        }
+        return swapped.toString('utf16le').replace(/\0+$/, '').trim();
+      }
+      
+      // Little Endian BOM (FF FE) or assume LE
+      let slice = nodeBuf;
+      if (nodeBuf.length >= 2 && nodeBuf[0] === 0xff && nodeBuf[1] === 0xfe) {
+        slice = nodeBuf.slice(2);
+      }
+      return slice.toString('utf16le').replace(/\0+$/, '').trim();
+    }
+
+    if (encodingByte === 0) return nodeBuf.toString('latin1').replace(/\0+$/, '').trim();
+    return nodeBuf.toString('utf8').replace(/\0+$/, '').trim();
   } catch {
     return '';
   }

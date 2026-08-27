@@ -8,7 +8,7 @@ type CustomScrubberProps = {
 };
 
 const CustomScrubberComponent = ({ accentColor }: CustomScrubberProps) => {
-  const { position, duration } = useProgress(250);
+  const { position, duration } = useProgress(1000);
   const pos = Number.isFinite(position) ? position : 0;
   const dur = Number.isFinite(duration) && duration > 0 ? duration : Math.max(1, pos);
 

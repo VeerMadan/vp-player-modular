@@ -154,13 +154,13 @@ const FullPlayerModalComponent = ({ onOpenTrackMenu }: FullPlayerModalProps) => 
             <View style={styles.controlsBar}>
               <ScaleButton onPress={toggleShuffle} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
                 <View style={styles.controlIconWrap}>
-                  <Shuffle color={isShuffleActive ? accentColor : 'rgba(255,255,255,0.4)'} size={22} />
+                  <Shuffle color={isShuffleActive ? accentColor : 'rgba(255,255,255,0.4)'} size={28} />
                 </View>
               </ScaleButton>
 
               <ScaleButton onPress={handlePrev} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
                 <View style={styles.controlIconWrap}>
-                  <SkipBack color="white" size={32} fill="white" />
+                  <SkipBack color="white" size={40} fill="white" />
                 </View>
               </ScaleButton>
 
@@ -171,9 +171,9 @@ const FullPlayerModalComponent = ({ onOpenTrackMenu }: FullPlayerModalProps) => 
                     {isAudioLoading ? (
                       <ActivityIndicator color="#fff" size="large" />
                     ) : isPlaying ? (
-                      <Pause color="#fff" size={34} fill="#fff" />
+                      <Pause color="#fff" size={42} fill="#fff" />
                     ) : (
-                      <Play color="#fff" size={34} fill="#fff" />
+                      <Play color="#fff" size={42} fill="#fff" style={{ marginLeft: 6 }} />
                     )}
                   </View>
                 </View>
@@ -181,16 +181,16 @@ const FullPlayerModalComponent = ({ onOpenTrackMenu }: FullPlayerModalProps) => 
 
               <ScaleButton onPress={handleNext} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
                 <View style={styles.controlIconWrap}>
-                  <SkipForward color="white" size={32} fill="white" />
+                  <SkipForward color="white" size={40} fill="white" />
                 </View>
               </ScaleButton>
 
               <ScaleButton onPress={toggleRepeat} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
                 <View style={styles.controlIconWrap}>
                   {repeatModeIndex === 2 ? (
-                    <Repeat1 color={accentColor} size={22} />
+                    <Repeat1 color={accentColor} size={28} />
                   ) : (
-                    <Repeat color={repeatModeIndex === 1 ? accentColor : 'rgba(255,255,255,0.4)'} size={22} />
+                    <Repeat color={repeatModeIndex === 1 ? accentColor : 'rgba(255,255,255,0.4)'} size={28} />
                   )}
                 </View>
               </ScaleButton>
@@ -299,8 +299,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   controlIconWrap: {
-    width: 48,
-    height: 48,
+    width: 56,
+    height: 56,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -311,15 +311,15 @@ const styles = StyleSheet.create({
   },
   playGlowRing: {
     position: 'absolute',
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 92,
+    height: 92,
+    borderRadius: 46,
     opacity: 0.15,
   },
   mainPlayBtn: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',

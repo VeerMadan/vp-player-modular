@@ -76,6 +76,12 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
             Capability.SeekTo,
             Capability.Stop,
           ],
+          notificationCapabilities: [
+            Capability.Play,
+            Capability.Pause,
+            Capability.SkipToNext,
+            Capability.SkipToPrevious,
+          ],
           compactCapabilities: [
             Capability.Play,
             Capability.Pause,

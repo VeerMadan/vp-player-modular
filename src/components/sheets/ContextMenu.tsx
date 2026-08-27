@@ -124,7 +124,7 @@ export const ContextMenu = memo(ContextMenuComponent);
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: 'transparent',
   },
   contextMenu: {
     position: 'absolute',

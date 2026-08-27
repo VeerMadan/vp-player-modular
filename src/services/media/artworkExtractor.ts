@@ -12,8 +12,8 @@ import {
   ParsedAudioMetadata,
 } from '../../utils/byteParsers';
 
-// Read only 128KB max to prevent JS thread freezing. Over 95% of cover arts fit within 128KB.
-const HEADER_READ_BYTES = 128 * 1024;
+// Read 384KB to allow larger high-res JPEGs without freezing the JS thread
+const HEADER_READ_BYTES = 384 * 1024;
 
 const inMemoryCoverCache = new Map<string, string>();
 
@@ -53,27 +53,44 @@ export const extractMetadata = async (
 
   try {
     let bytes: Buffer | null = null;
+    let endBytes: Buffer | null = null;
 
     if (uri.startsWith('content://')) {
-      // For ScopedStorage content URIs, copy to a temp file first.
-      // Do NOT read base64 directly from `readFile` as it loads the entire file (e.g. 10MB) into memory, freezing JS!
       tempPath = `${RNFS.CachesDirectoryPath}/temp_${stableId}.mp3`;
       await new Promise<void>((resolve, reject) => {
         ScopedStorage.copyFile(uri, `file://${tempPath}`, () => {
           resolve();
         }).catch(reject);
       });
-      const base64Data = await RNFS.read(tempPath, HEADER_READ_BYTES, 0, 'base64');
-      if (base64Data) {
-        bytes = Buffer.from(base64Data, 'base64');
+      
+      const stat = await RNFS.stat(tempPath);
+      const size = Number(stat.size);
+      
+      const base64Data = await RNFS.read(tempPath, Math.min(HEADER_READ_BYTES, size), 0, 'base64');
+      if (base64Data) bytes = Buffer.from(base64Data, 'base64');
+
+      // If file is large, read the last 128KB for M4A trailing atoms / ID3v1
+      if (size > HEADER_READ_BYTES) {
+        const tailSize = Math.min(128 * 1024, size);
+        const tailOffset = size - tailSize;
+        const tailBase64 = await RNFS.read(tempPath, tailSize, tailOffset, 'base64');
+        if (tailBase64) endBytes = Buffer.from(tailBase64, 'base64');
       }
+
     } else {
-      // Direct Filesystem Read (Only 128KB!)
       const cleanPath = decodeURIComponent(uri.replace(/^file:\/\//, ''));
       try {
-        const base64Data = await RNFS.read(cleanPath, HEADER_READ_BYTES, 0, 'base64');
-        if (base64Data) {
-          bytes = Buffer.from(base64Data, 'base64');
+        const stat = await RNFS.stat(cleanPath);
+        const size = Number(stat.size);
+
+        const base64Data = await RNFS.read(cleanPath, Math.min(HEADER_READ_BYTES, size), 0, 'base64');
+        if (base64Data) bytes = Buffer.from(base64Data, 'base64');
+
+        if (size > HEADER_READ_BYTES) {
+          const tailSize = Math.min(128 * 1024, size);
+          const tailOffset = size - tailSize;
+          const tailBase64 = await RNFS.read(cleanPath, tailSize, tailOffset, 'base64');
+          if (tailBase64) endBytes = Buffer.from(tailBase64, 'base64');
         }
       } catch {}
     }
@@ -82,14 +99,17 @@ export const extractMetadata = async (
       return { coverUri: cachedCoverUri || null };
     }
 
+    // Combine front and back bytes for thorough parsing without loading middle audio data
+    const comboBytes = endBytes ? Buffer.concat([bytes, endBytes]) : bytes;
+
     let parsed: ParsedAudioMetadata | null = null;
 
     // 1. Try ID3v2 (MP3, WAV, AIFF, FLAC)
-    parsed = parseID3v2(bytes);
+    parsed = parseID3v2(comboBytes);
 
     // 2. Try MP4 / M4A / AAC atoms
     if (!parsed || (!parsed.title && !parsed.picture)) {
-      const mp4Meta = parseMp4Atoms(bytes);
+      const mp4Meta = parseMp4Atoms(comboBytes);
       if (mp4Meta) {
         parsed = { ...parsed, ...mp4Meta };
       }
@@ -97,7 +117,7 @@ export const extractMetadata = async (
 
     // 3. Try Opus / Ogg / FLAC Vorbis Comments
     if (!parsed || (!parsed.title && !parsed.picture)) {
-      const packets = findOpusHeaderPackets(bytes);
+      const packets = findOpusHeaderPackets(comboBytes);
       if (packets.length >= 2) {
         const opusMeta = parseOpusTags(packets[1]);
         if (opusMeta) {
@@ -108,7 +128,7 @@ export const extractMetadata = async (
 
     // 4. Try RIFF INFO Chunk (WAV)
     if (!parsed || !parsed.title) {
-      const riffMeta = parseRiffInfo(bytes);
+      const riffMeta = parseRiffInfo(comboBytes);
       if (riffMeta) {
         parsed = { ...parsed, ...riffMeta };
       }
@@ -126,7 +146,7 @@ export const extractMetadata = async (
 
     // 6. Universal Hex Scanner fallback for raw embedded JPEG/PNG
     if (!coverUri) {
-      const fallbackArt = extractUniversalArtwork(bytes, false);
+      const fallbackArt = extractUniversalArtwork(comboBytes, false);
       if (fallbackArt && fallbackArt.base64) {
         const isPng = fallbackArt.ext === 'png';
         const artPath = isPng ? pngCachedPath : jpgCachedPath;
