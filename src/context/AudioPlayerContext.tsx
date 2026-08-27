@@ -109,13 +109,19 @@ export const AudioPlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [pauseOnInterrupt, isPlayerReady]);
 
   // 2. Call Interruption & Audio Focus Handler (Event.RemoteDuck)
+  const wasPlayingBeforeDuck = useRef(false);
+
   useTrackPlayerEvents([Event.RemoteDuck], async (event) => {
     if (event.paused) {
+      // Record the state before ducking to avoid stale closures
+      const currentState = await TrackPlayer.getState();
+      wasPlayingBeforeDuck.current = currentState === State.Playing;
       await TrackPlayer.pause();
     } else if (event.permanent) {
       await TrackPlayer.stop();
     } else {
-      if (pauseOnInterrupt) {
+      // Only resume if we were actually playing before the interruption!
+      if (pauseOnInterrupt && wasPlayingBeforeDuck.current) {
         await TrackPlayer.play();
       }
     }
